@@ -17502,7 +17502,7 @@ package body Version.CLI is
                         use type Ada.Streams.Stream_Element_Offset;
                      begin
                         OK := True;
-                        Open (F, In_File, Path);
+                        Open (F, In_File, Path, Form => "shared=no");
                         while not End_Of_File (F) loop
                            Read (F, Buf, Lst);
                            declare
@@ -45584,7 +45584,7 @@ package body Version.CLI is
                   Lst : Ada.Streams.Stream_Element_Offset;
                   use type Ada.Streams.Stream_Element_Offset;
                begin
-                  Open (F, In_File, Path);
+                  Open (F, In_File, Path, Form => "shared=no");
                   while not End_Of_File (F) loop
                      Ada.Streams.Stream_IO.Read (F, Buf, Lst);
                      declare
@@ -45612,7 +45612,7 @@ package body Version.CLI is
                             (K - Data'First + 1)) :=
                        Ada.Streams.Stream_Element (Character'Pos (Data (K)));
                   end loop;
-                  Create (F, Out_File, Path);
+                  Create (F, Out_File, Path, Form => "shared=no");
                   Ada.Streams.Stream_IO.Write (F, Buf);
                   Close (F);
                end Write_File;
@@ -46449,7 +46449,7 @@ package body Version.CLI is
                   Lst : Ada.Streams.Stream_Element_Offset;
                   use type Ada.Streams.Stream_Element_Offset;
                begin
-                  Open (F, In_File, Path);
+                  Open (F, In_File, Path, Form => "shared=no");
                   while not End_Of_File (F) loop
                      Ada.Streams.Stream_IO.Read (F, Buf, Lst);
                      declare

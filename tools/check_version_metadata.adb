@@ -51,7 +51,7 @@ procedure Check_Version_Metadata is
       File : Ada.Text_IO.File_Type;
       Key  : constant String := "version";
    begin
-      Ada.Text_IO.Open (File, Ada.Text_IO.In_File, "alire.toml");
+      Ada.Text_IO.Open (File, Ada.Text_IO.In_File, "alire.toml", Form => "shared=no");
       while not Ada.Text_IO.End_Of_File (File) loop
          declare
             Line : constant String := Trim (Ada.Text_IO.Get_Line (File));

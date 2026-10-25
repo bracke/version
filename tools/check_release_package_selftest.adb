@@ -14,8 +14,8 @@ procedure Check_Release_Package_Selftest is
       Tmp_In : constant String := Path & ".native-selftest.tmp";
       Skip   : Boolean := False;
    begin
-      Ada.Text_IO.Open (Input, Ada.Text_IO.In_File, Path);
-      Ada.Text_IO.Create (Output, Ada.Text_IO.Out_File, Tmp_In);
+      Ada.Text_IO.Open (Input, Ada.Text_IO.In_File, Path, Form => "shared=no");
+      Ada.Text_IO.Create (Output, Ada.Text_IO.Out_File, Tmp_In, Form => "shared=no");
       while not Ada.Text_IO.End_Of_File (Input) loop
          declare
             Line : constant String := Ada.Text_IO.Get_Line (Input);

@@ -28,7 +28,7 @@ procedure Check_Release_Consistency_Selftest is
    procedure Append_File (Path, Text : String) is
       File : Ada.Text_IO.File_Type;
    begin
-      Ada.Text_IO.Open (File, Ada.Text_IO.Append_File, Path);
+      Ada.Text_IO.Open (File, Ada.Text_IO.Append_File, Path, Form => "shared=no");
       Ada.Text_IO.Put (File, Text);
       Ada.Text_IO.Close (File);
    exception
@@ -47,7 +47,7 @@ procedure Check_Release_Consistency_Selftest is
       Input  : Ada.Text_IO.File_Type;
       Result : Unbounded_String;
    begin
-      Ada.Text_IO.Open (Input, Ada.Text_IO.In_File, Path);
+      Ada.Text_IO.Open (Input, Ada.Text_IO.In_File, Path, Form => "shared=no");
       while not Ada.Text_IO.End_Of_File (Input) loop
          Transform (Ada.Text_IO.Get_Line (Input), Result);
       end loop;
