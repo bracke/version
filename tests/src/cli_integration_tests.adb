@@ -2625,6 +2625,19 @@ package body CLI_Integration_Tests is
       begin
          Assert (Fields (CLI) = Fields ("git"), "credential fields");
       end;
+      declare
+         CR    : constant Character := ASCII.CR;
+         Input : constant String :=
+           "protocol=https" & CR & LF & "host=example.com" & CR & LF & "username=u" & CR & LF & "password=p" & CR & LF;
+         function Filled (Program : String) return String is
+           (Commands.Capture (Root, Program & " credential fill", Input));
+      begin
+         Assert (Ada.Strings.Fixed.Index (Filled (CLI), "username=u" & LF) > 0, "credential CR LF lines");
+         Assert
+           (Ada.Strings.Fixed.Count (Filled (CLI), [1 => CR])
+            = Ada.Strings.Fixed.Count (Filled ("git"), [1 => CR]),
+            "credential CR LF lines as git reads them");
+      end;
 
       --  approve invokes the helper's store, reject invokes erase.
       Write_File (Root, "log", "");

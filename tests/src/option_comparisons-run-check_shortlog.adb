@@ -1,6 +1,8 @@
 separate (Option_Comparisons.Run)
 procedure Check_Shortlog is
 begin
+   --  Bytes above 127 are spelled out: a literal is compiled to Latin-1,
+   --  which is no UTF-8, and Windows starts no program with it.
    Prepare ([+"init", +"-q"]);
    Prepare ([+"config", +"user.email", +"a@b"]);
    Prepare ([+"config", +"user.name", +"A"]);
@@ -12,7 +14,7 @@ begin
    Author_Commit ("main", "Bob Builder", "bob@x.org", "Signed off work" & LF & LF &
       "Signed-off-by: Carol <carol@x.org>" & LF & "Reviewed-by: Dan <dan@x.org>" & LF &
       "Signed-off-by: Bob Builder <bob@x.org>");
-   Author_Commit ("main", "Émile Zola", "emile@x.org",
+   Author_Commit ("main", Character'Val (16#C3#) & Character'Val (16#89#) & "mile Zola", "emile@x.org",
       "Accented author with a very long subject line that will certainly need wrapping at seventy six columns or so");
    Prepare ([+"checkout", +"-qb", +"side"]);
    Author_Commit ("side", "Dan", "dan@x.org", "side one");

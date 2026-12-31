@@ -17,7 +17,8 @@ begin
    Put ("bin.dat", "binary" & ASCII.NUL & "foo" & LF);
    Put ("nonl.txt", "no newline foo");
    Put ("sp ace.txt", "foo" & LF);
-   Put ("utf.txt", "utf8 föö line" & LF);
+   Put ("utf.txt", "utf8 f" & Character'Val (16#C3#) & Character'Val (16#B6#)
+        & Character'Val (16#C3#) & Character'Val (16#B6#) & " line" & LF);
    Put (".gitattributes", "*.dat -diff" & LF & "utf.txt diff" & LF);
    Put ("ignored.txt", "ignored foo" & LF);
    Put (".gitignore", "ignored.txt" & LF);
