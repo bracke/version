@@ -1,6 +1,6 @@
 # `version config` implements the subcommand spelling git grew in 2.46
 # (get/set/unset/list) rather than the classic option spelling, so these
-# cases probe that surface specifically. Shares configtext.fixture.
+# cases probe that surface specifically. Uses the configtext setup.
 
 # --- config list -----------------------------------------------------------
 # The default listing is section.key=value for every local entry.
@@ -49,31 +49,31 @@ config get --file .git/config user.name
 config get --show-scope user.name
 config get --show-names --all --regexp 'alias\..*'
 # Missing operand.
-config get < /dev/null
+config get :: /dev/null
 
 # --- config set / unset ----------------------------------------------------
 # Setting prints nothing and updates the file.
-config set new.key value && cat .git/config
-config set user.name Other && cat .git/config
+config set new.key value :: - :: Cat_Git_Config
+config set user.name Other :: - :: Cat_Git_Config
 # Setting a multi-valued key without --all or --value is an error.
 config set remote.origin.fetch replaced
-config set --all remote.origin.fetch replaced && cat .git/config
-config set --append remote.origin.fetch third && cat .git/config
-config set --type=bool new.flag yes && cat .git/config
-config set --type=int new.size 3 && cat .git/config
+config set --all remote.origin.fetch replaced :: - :: Cat_Git_Config
+config set --append remote.origin.fetch third :: - :: Cat_Git_Config
+config set --type=bool new.flag yes :: - :: Cat_Git_Config
+config set --type=int new.size 3 :: - :: Cat_Git_Config
 config set --type=bool new.flag notabool
-config set new.key < /dev/null
+config set new.key :: /dev/null
 # Unsetting one value, an absent key, and a multi-valued key.
-config unset user.name && cat .git/config
+config unset user.name :: - :: Cat_Git_Config
 config unset no.such.key
 config unset remote.origin.fetch
-config unset --all remote.origin.fetch && cat .git/config
-config unset < /dev/null
+config unset --all remote.origin.fetch :: - :: Cat_Git_Config
+config unset :: /dev/null
 
 # --- config rename-section / remove-section --------------------------------
-config rename-section section newsection && cat .git/config
+config rename-section section newsection :: - :: Cat_Git_Config
 config rename-section nosuch other
-config remove-section section && cat .git/config
+config remove-section section :: - :: Cat_Git_Config
 config remove-section nosuch
 
 # --- unknown subcommand ----------------------------------------------------

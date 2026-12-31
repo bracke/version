@@ -1,5 +1,20 @@
 # Testing
 
+**Test fixtures**
+
+Build the entire test project to produce `tests/bin/test_fixture` beside
+`tests/bin/tests`. Use `Fixture_Programs.Install` for executable hooks and
+tools. Run `tests/bin/tests --only Version.Hooks` from the repository root.
+The CLI comparison drivers live in `Native_Comparisons` and `Option_Comparisons`.
+Run a single group with `tests/bin/tests --only "CLI Integration : Checkout/switch:"`.
+Add cases in Ada and pass argument vectors directly to child processes.
+Use `Version.Git_Fixtures.Run`, `Capture` and `Compare` for direct commands.
+Keep multi-step setup, binary input and assertions in `Integration_Scenarios`.
+The [parity driver](../coverage/README.md) reads case files as data.
+Run `tools/bin/parity --validate` to check the scheduled cases without executing them.
+Use named Ada checks for operations that need several commands. Do not create
+scripts or pass shell expressions to a command runner.
+
 The test suite is AUnit-based and is intended to run without public internet access. Git compatibility tests use local temporary repositories and the system `git` command.
 
 Tests are split across the two crates: the **functionality** suite lives in the `versionlib` crate (`../versionlib/tests`) and the **CLI** suite (CLI parsing, hooks, documentation, and CLI-integration tests that drive `bin/main`) lives in this crate (`tests`). The CLI suite must run from the `version/` crate root so the integration tests find `bin/main` and the documentation tests find `docs/`.
@@ -156,7 +171,7 @@ The cross-feature regression suite lives in `tests/src/version-cross_feature-tes
 
 `tools/bin/check_release_ready` is an Ada preflight runner that executes the build, AUnit, example, documentation, test-scope, ref-write-policy, ref-write-policy self-test, release-consistency, and package-shape gates in the intended local release order.
 
-`tools/bin/check_release_package_selftest` builds clean and intentionally broken source archives and verifies `tools/bin/check_release_package` rejects generated artifacts, nested generated archives, missing required release documents, missing release checker scripts, and missing platform CI gates. The negative cases cover `obj/`, `bin/`, `.ali`, `.o`, nested `.zip`/`.tar`, missing README/CHANGELOG/release notes/checklist, missing `check_release_consistency`, and missing POSIX/Windows platform gate scripts.
+`tools/bin/check_release_package_selftest` builds clean and intentionally broken source archives and verifies `tools/bin/check_release_package` rejects generated artifacts, nested generated archives, missing required release documents, missing Ada release checkers, and missing platform CI gates. The negative cases cover `obj/`, `bin/`, `.ali`, `.o`, nested `.zip`/`.tar`, missing README/CHANGELOG/release notes/checklist, missing `check_release_consistency`, and missing `tools/check_platform_ci_matrix.adb`.
 
 
 ## Test-scope completeness gate
@@ -177,7 +192,7 @@ The cross-feature regression suite lives in `tests/src/version-cross_feature-tes
 `Version.CLI.Tests` verifies precise unsupported-feature diagnostics for unsupported object formats (anything other than `sha1`/`sha256`), promisor sidecars without a configured partial-clone remote, HTTP/3, h2c, server push, and unsupported remote URLs. LFS coverage verifies pointer files are treated as ordinary blobs/files when no LFS filter attributes apply, verifies `filter=lfs` staging cleans media into pointer blobs and local LFS storage, verifies restore materializes cached media for `filter=lfs` paths, and verifies merge smudge from available local media plus missing-media transfer from configured local `lfs.url` stores, HTTP Git LFS batch download endpoints, and SSH `git-lfs-authenticate` command construction. Object coverage freezes missing-object diagnostics for promisor pack sidecars without a configured remote, verifies partial-clone object reads lazily fetch missing objects from a configured local promisor remote, and freezes upload-pack `filter blob:none` request construction for advertised smart promisor fetches. Command-level unsupported-format tests also assert no-mutation behavior for user-facing commands. Sparse-index command-boundary tests assert that `sdir` sparse-directory entries are expanded for reads, that stage and merge desparsify the rewritten index, and that no-op save can read sparse index state without moving refs or appending reflogs.
 ## Doctor command tests
 
-The CLI tests freeze the `version doctor` output surface and the `version doctor --release` release-gate script list. The command is a convenience wrapper only; the authoritative release validation remains the shell gates plus full AUnit execution on the platform matrix.
+The CLI tests check the output of `version doctor` and the list of checks shown by `version doctor --release`. For release validation, run the Ada release tools and the full AUnit suite on each supported platform.
 
 The CLI stash diagnostics tests freeze malformed stash reflog, broken old-id chain, and refs/stash-versus-reflog mismatch failures at the command boundary. They assert command-failure exit status, stable `error:` output, no temp-path or exception-name leakage, and no mutation of stash refs, reflogs, or working-tree files for the covered list/show/apply/drop paths. The malformed-reflog and inconsistent-storage messages are exposed through public `Version.Stash` diagnostic functions so implementation errors and CLI output tests share one contract. Command-corruption tests also cover strict stash reflog line-shape validation for old/new object IDs, separators, tab-delimited messages, old-id chain consistency across multi-entry stash stacks, and no-mutation preservation. Shared stash storage fixture helpers live in `Version.Stash_Test_Support` so command-boundary, CLI corruption, and ordinary stash suites build or inspect stash ref/log paths consistently. The stash suite also covers the helper formatting contract directly: ref/log paths, strict reflog line shape, broken-chain fixture generation, and synthetic stash storage writes.
 

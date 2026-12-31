@@ -26,7 +26,7 @@ bisect bad
 bisect skip
 bisect log
 bisect terms
-bisect run ./probe.sh
+bisect run ./probe
 # `reset` outside a bisect is a documented no-op, not an error.
 bisect reset
 bisect reset main
@@ -142,7 +142,7 @@ name-rev --tags main~8
 name-rev --name-only main~3
 name-rev --all
 name-rev --refs=refs/heads/main main~3
-name-rev --refs=refs/tags/* main~3
+name-rev --refs='refs/tags/*' main~3
 name-rev --always main~3
 name-rev main~3 main~8 HEAD
 name-rev v2
@@ -153,7 +153,7 @@ name-rev main^{tree}
 # --- filter-branch -----------------------------------------------------------
 # Rewriting a two-commit tip keeps the run short enough that the elapsed-seconds
 # figure in the progress line cannot drift between the two invocations.
-filter-branch --msg-filter 'sed s/c9/C9/' HEAD~2..HEAD
+filter-branch --msg-filter @change-message HEAD~2..HEAD
 filter-branch --env-filter 'GIT_AUTHOR_NAME=Z' HEAD~2..HEAD
 filter-branch --tree-filter 'rm -f flag.txt' HEAD~2..HEAD
 filter-branch --index-filter 'git rm -q --cached --ignore-unmatch flag.txt' HEAD~2..HEAD
@@ -165,8 +165,8 @@ filter-branch HEAD~2..HEAD
 filter-branch --no-such-filter x HEAD~2..HEAD
 # A plain branch name rather than a range, so the range handling and the ref
 # handling can be told apart when one of them fails.
-filter-branch --msg-filter 'sed s/c9/C9/' -- main
-filter-branch --msg-filter 'sed s/c9/C9/' --all
+filter-branch --msg-filter @change-message -- main
+filter-branch --msg-filter @change-message --all
 # `side` is the branch the fixture's replace ref grafts, so this case also asks
 # whether the rewrite walks the replaced history or the raw one.
 filter-branch -f --tree-filter 'rm -f s.txt' side

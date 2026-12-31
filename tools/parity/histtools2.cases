@@ -37,11 +37,11 @@ bisect new
 # `run` drives the session to completion by itself; the probe exits non-zero
 # exactly on the commits carrying the bug, so it must land on c6 and print the
 # full "is the first bad commit" report.
-bisect run ./probe.sh
+bisect run ./probe
 # A probe that always fails, and one that cannot be executed at all, are the
 # two failure modes `run` has to distinguish.
 bisect run false
-bisect run ./nosuchprobe.sh
+bisect run ./nosuchprobe
 # `start` again mid-session restarts rather than compounding the state.
 bisect start
 bisect start main~2 main~5

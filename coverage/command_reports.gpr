@@ -1,0 +1,12 @@
+with "../../hostkit/hostkit.gpr";
+with "../../project_tools/project_tools.gpr";
+project Command_Reports is
+   for Source_Dirs use (".", "../tests/fixtures");
+   for Main use ("command_coverage.adb", "parity.adb", "test_fixture.adb");
+   for Object_Dir use "../tools/obj/coverage";
+   for Exec_Dir use "../tools/bin";
+   for Create_Missing_Dirs use "True";
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnata", "-gnatwa", "-gnatyM120");
+   end Compiler;
+end Command_Reports;

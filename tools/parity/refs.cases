@@ -1,15 +1,5 @@
-# REFS & BRANCHES family: branch, for-each-ref, show-ref, symbolic-ref,
-# update-ref, pack-refs, name-rev, describe, cherry, verify-tag.
-#
-# Some cases end in `&& git <read command>`. Those are the state-changing
-# ones: the harness only compares stdout, so a silent write would otherwise
-# be untested. Reading the result back with the *system* git on both sides
-# turns the case into "did our write land where git's write lands, in a form
-# git can read".
-#
-# Object ids are never hardcoded; `$(git rev-parse ...)` is evaluated inside
-# each repo, and both repos are byte-identical because the harness pins the
-# author and committer dates.
+# Git reads back updated refs. @oid: resolves a revision before the comparison.
+
 
 ## branch — listing
 branch
@@ -61,48 +51,48 @@ branch --no-contains v1.0
 branch --contains topic
 branch --points-at main
 branch --points-at v2.0
-branch --points-at $(git rev-parse main)
+branch --points-at @oid:main
 branch -a --points-at main
 # Two filters at once must intersect, not union.
 branch --merged main --contains v1.0
 
 ## branch — creation, deletion, rename, copy
-branch newbr && git branch
-branch newbr topic && git rev-parse newbr
-branch newbr v1.0 && git rev-parse newbr
+branch newbr :: - :: Git_Branch
+branch newbr topic :: - :: Git_Rev_Parse_Newbr
+branch newbr v1.0 :: - :: Git_Rev_Parse_Newbr
 # Creating over an existing name is an error and must not move the branch.
 branch main topic
-branch -f main topic && git rev-parse main
+branch -f main topic :: - :: Git_Rev_Parse_Main
 # -f on the checked-out branch is refused by git.
 branch -f main topic
-branch -d merged-br && git branch
+branch -d merged-br :: - :: Git_Branch
 # topic is not merged into HEAD, so -d must refuse and -D must not.
 branch -d topic
-branch -D topic && git branch
+branch -D topic :: - :: Git_Branch
 branch -d main
 branch -d nosuchbranch
-branch -d merged-br feature && git branch
-branch -d -r origin/topic && git branch -r
-branch -m feature feat2 && git branch
-branch -m feat2 && git branch
+branch -d merged-br feature :: - :: Git_Branch
+branch -d -r origin/topic :: - :: Git_Branch_R
+branch -m feature feat2 :: - :: Git_Branch
+branch -m feat2 :: - :: Git_Branch
 # Renaming onto a name that exists needs -M.
 branch -m merged-br feature
-branch -M merged-br feature && git branch
-branch -c feature copy1 && git branch -v
-branch -C feature main && git branch -v
-branch -q -d merged-br && git branch
+branch -M merged-br feature :: - :: Git_Branch
+branch -c feature copy1 :: - :: Git_Branch_V
+branch -C feature main :: - :: Git_Branch_V
+branch -q -d merged-br :: - :: Git_Branch
 # Deleting a branch that is not a branch.
 branch -d v1.0
-branch -d refs/heads/merged-br && git branch
+branch -d refs/heads/merged-br :: - :: Git_Branch
 
 ## branch — upstream configuration
-branch --set-upstream-to=origin/topic topic && git branch -vv
-branch --set-upstream-to=origin/main && git branch -vv
-branch -u origin/topic feature && git branch -vv
-branch --unset-upstream main && git branch -vv
+branch --set-upstream-to=origin/topic topic :: - :: Git_Branch_Vv
+branch --set-upstream-to=origin/main :: - :: Git_Branch_Vv
+branch -u origin/topic feature :: - :: Git_Branch_Vv
+branch --unset-upstream main :: - :: Git_Branch_Vv
 branch --unset-upstream topic
-branch -t newbr origin/topic && git branch -vv
-branch --no-track newbr origin/topic && git branch -vv
+branch -t newbr origin/topic :: - :: Git_Branch_Vv
+branch --no-track newbr origin/topic :: - :: Git_Branch_Vv
 branch --set-upstream-to=nosuchref topic
 
 ## for-each-ref — selection
@@ -210,7 +200,7 @@ show-ref --verify refs/heads/main
 show-ref --verify main
 show-ref --verify refs/heads/nosuch
 show-ref --verify -q refs/heads/nosuch
-show-ref --exclude-existing < /dev/null
+show-ref --exclude-existing :: /dev/null
 
 ## symbolic-ref
 symbolic-ref HEAD
@@ -219,11 +209,11 @@ symbolic-ref refs/remotes/origin/HEAD
 symbolic-ref --short refs/remotes/origin/HEAD
 # Pointing HEAD elsewhere does not touch the index or worktree, so this is a
 # pure ref write; read it back with git to prove the file is well formed.
-symbolic-ref HEAD refs/heads/topic && git symbolic-ref HEAD
-symbolic-ref -m 'retarget' HEAD refs/heads/topic && git symbolic-ref HEAD
+symbolic-ref HEAD refs/heads/topic :: - :: Git_Symbolic_Ref_HEAD
+symbolic-ref -m 'retarget' HEAD refs/heads/topic :: - :: Git_Symbolic_Ref_HEAD
 # Detaching then re-attaching goes through the non-symbolic error path.
-symbolic-ref --delete refs/remotes/origin/HEAD && git show-ref origin/HEAD
-symbolic-ref -d HEAD && git rev-parse --verify HEAD
+symbolic-ref --delete refs/remotes/origin/HEAD :: - :: Git_Show_Ref_Origin_HEAD
+symbolic-ref -d HEAD :: - :: Git_Rev_Parse_Verify_HEAD
 symbolic-ref refs/heads/main
 symbolic-ref -q refs/heads/main
 symbolic-ref nosuchref
@@ -231,67 +221,67 @@ symbolic-ref -q nosuchref
 symbolic-ref HEAD not-a-ref-name
 
 ## update-ref
-update-ref refs/heads/newref refs/heads/main && git show-ref refs/heads/newref
-update-ref refs/heads/newref $(git rev-parse topic) && git rev-parse newref
-update-ref refs/heads/main $(git rev-parse topic) && git rev-parse main
+update-ref refs/heads/newref refs/heads/main :: - :: Git_Show_Ref_Refs_Heads_Newref
+update-ref refs/heads/newref @oid:topic :: - :: Git_Rev_Parse_Newref
+update-ref refs/heads/main @oid:topic :: - :: Git_Rev_Parse_Main
 # The old-value argument is a compare-and-swap; a wrong one must fail and
 # leave the ref alone.
-update-ref refs/heads/main $(git rev-parse topic) $(git rev-parse main) && git rev-parse main
-update-ref refs/heads/main $(git rev-parse topic) $(git rev-parse dup)
-update-ref refs/heads/nosuch $(git rev-parse topic) $(git rev-parse main)
+update-ref refs/heads/main @oid:topic @oid:main :: - :: Git_Rev_Parse_Main
+update-ref refs/heads/main @oid:topic @oid:dup
+update-ref refs/heads/nosuch @oid:topic @oid:main
 # The all-zero old value asserts the ref does not yet exist.
-update-ref refs/heads/newref $(git rev-parse topic) 0000000000000000000000000000000000000000 && git rev-parse newref
-update-ref refs/heads/main $(git rev-parse topic) 0000000000000000000000000000000000000000
-update-ref -d refs/heads/feature && git show-ref
-update-ref -d refs/heads/feature $(git rev-parse feature) && git show-ref
-update-ref -d refs/heads/feature $(git rev-parse topic)
+update-ref refs/heads/newref @oid:topic 0000000000000000000000000000000000000000 :: - :: Git_Rev_Parse_Newref
+update-ref refs/heads/main @oid:topic 0000000000000000000000000000000000000000
+update-ref -d refs/heads/feature :: - :: Git_Show_Ref
+update-ref -d refs/heads/feature @oid:feature :: - :: Git_Show_Ref
+update-ref -d refs/heads/feature @oid:topic
 update-ref -d refs/heads/nosuch
-update-ref -m 'move it' refs/heads/main $(git rev-parse topic) && git reflog show main
+update-ref -m 'move it' refs/heads/main @oid:topic :: - :: Git_Reflog_Show_Main
 # --no-deref writes the symref file itself rather than what it points at.
-update-ref --no-deref refs/remotes/origin/HEAD $(git rev-parse topic) && git show-ref refs/remotes/origin/HEAD
-update-ref refs/remotes/origin/HEAD $(git rev-parse topic) && git show-ref refs/remotes/origin/main
-update-ref --stdin < /dev/null && git show-ref refs/heads/main
+update-ref --no-deref refs/remotes/origin/HEAD @oid:topic :: - :: Git_Show_Ref_Refs_Remotes_Origin_HEAD
+update-ref refs/remotes/origin/HEAD @oid:topic :: - :: Git_Show_Ref_Refs_Remotes_Origin_Main
+update-ref --stdin :: /dev/null :: Git_Show_Ref_Refs_Heads_Main
 update-ref refs/heads/main not-a-valid-object
 update-ref refs/heads/main
 # Refusing a malformed ref name protects the ref store.
-update-ref 'refs/heads/bad..name' $(git rev-parse main)
+update-ref 'refs/heads/bad..name' @oid:main
 
 ## pack-refs
-pack-refs --all && git show-ref
-pack-refs --all && git for-each-ref
-pack-refs --all && git branch -a
-pack-refs --all && git rev-parse main
+pack-refs --all :: - :: Git_Show_Ref
+pack-refs --all :: - :: Git_For_Each_Ref
+pack-refs --all :: - :: Git_Branch_A
+pack-refs --all :: - :: Git_Rev_Parse_Main
 # The packed-refs file itself is a documented on-disk format, so compare it
 # byte for byte rather than trusting a reader to hide a difference.
-pack-refs --all && cat .git/packed-refs
-pack-refs --all --prune && git show-ref
-pack-refs --all --prune && cat .git/packed-refs
+pack-refs --all :: - :: Cat_Git_Packed_Refs
+pack-refs --all --prune :: - :: Git_Show_Ref
+pack-refs --all --prune :: - :: Cat_Git_Packed_Refs
 pack-refs
-pack-refs --all --prune && git branch -d merged-br && git show-ref
-pack-refs --all && git update-ref refs/heads/main $(git rev-parse topic) && git show-ref refs/heads/main
+pack-refs --all --prune :: - :: Delete_Branch
+pack-refs --all :: - :: Move_Main
 
 ## name-rev
 name-rev HEAD
 name-rev --name-only HEAD
-name-rev $(git rev-parse HEAD)
-name-rev $(git rev-parse main)
-name-rev $(git rev-parse topic)
-name-rev $(git rev-parse merged-br)
-name-rev $(git rev-parse v1.0^{})
-name-rev --name-only $(git rev-parse topic)
-name-rev --tags $(git rev-parse HEAD)
-name-rev --tags $(git rev-parse topic)
-name-rev --refs='refs/heads/*' $(git rev-parse HEAD)
-name-rev --refs='refs/tags/v1*' $(git rev-parse HEAD)
-name-rev --exclude='refs/tags/*' $(git rev-parse HEAD)
+name-rev @oid:HEAD
+name-rev @oid:main
+name-rev @oid:topic
+name-rev @oid:merged-br
+name-rev @oid:v1.0^{}
+name-rev --name-only @oid:topic
+name-rev --tags @oid:HEAD
+name-rev --tags @oid:topic
+name-rev --refs='refs/heads/*' @oid:HEAD
+name-rev --refs='refs/tags/v1*' @oid:HEAD
+name-rev --exclude='refs/tags/*' @oid:HEAD
 name-rev --all
 name-rev --name-only --all
 # An object no ref reaches: --always must still print something.
-name-rev $(git rev-parse main^{tree})
-name-rev --always $(git rev-parse main^{tree})
+name-rev @oid:main^{tree}
+name-rev --always @oid:main^{tree}
 name-rev nosuchref
 name-rev
-name-rev --stdin < /dev/null
+name-rev --stdin :: /dev/null
 
 ## describe
 describe
@@ -327,11 +317,11 @@ describe --dirty=-DIRTY
 describe --broken
 describe --broken=-BROKEN
 describe --always
-describe --always $(git rev-parse main^{tree})
+describe --always @oid:main^{tree}
 describe --contains HEAD
-describe --contains $(git rev-parse topic)
-describe --all --contains $(git rev-parse topic)
-describe $(git rev-parse main)
+describe --contains @oid:topic
+describe --all --contains @oid:topic
+describe @oid:main
 describe nosuchref
 describe --tags --match 'nomatch*'
 describe --always --match 'nomatch*'

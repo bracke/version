@@ -1,5 +1,4 @@
 with Ada.Directories;
-with GNAT.OS_Lib;
 
 with Version.Platform;
 with Project_Tools.Files;
@@ -11,11 +10,7 @@ with Version.Files;
 --  lives once in Project_Tools.Test_Fixtures / Project_Tools.Files.
 package body Version.Test_Support is
 
-   --  Forward slashes throughout: every fixture interpolates this root into
-   --  a shell command, and on Windows the native spelling arrives as
-   --  C:\Users\... whose backslashes sh reads as escapes -- the path came out
-   --  as C:UsersRUNNER~1AppData... and nothing could be written to it. Windows
-   --  itself accepts either separator.
+   --  Match Git's path separators in captured output.
    function Fresh_Temp_Dir (Name : String) return String is
       --  Canonical first: on Windows %TEMP% is the 8.3 short spelling, while
       --  git and the CLI print the long one, so a fixture path built from it
@@ -44,10 +39,7 @@ package body Version.Test_Support is
 
    procedure Write_Text_File (Path : String; Content : String) is
    begin
-      --  Byte for byte: a fixture writes the content it means, and a host
-      --  that translates would otherwise turn `#!/bin/sh` into `#!/bin/sh\r`
-      --  -- an interpreter no shell can find -- and a `.gitignore` or a
-      --  patch into something git never wrote.
+      --  Preserve the exact bytes of ignore files and patches.
       Version.Files.Write_Binary_File (Path, Content);
    end Write_Text_File;
 
@@ -60,24 +52,6 @@ package body Version.Test_Support is
    begin
       return Project_Tools.Files.Join (Left, Right);
    end Join;
-
-
-   function Shell_Program return String is
-      use type GNAT.OS_Lib.String_Access;
-      Found : GNAT.OS_Lib.String_Access :=
-        GNAT.OS_Lib.Locate_Exec_On_Path ("sh");
-   begin
-      if Found = null then
-         return "/bin/sh";
-      end if;
-      declare
-         Path : constant String := Found.all;
-      begin
-         GNAT.OS_Lib.Free (Found);
-         return Path;
-      end;
-   end Shell_Program;
-
 
    function CLI_Command (Root : String) return String is
       Exe   : constant String := Join (Root, "bin/main.exe");

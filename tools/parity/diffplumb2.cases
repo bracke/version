@@ -1,48 +1,48 @@
 # --- patch-id: one property per case ------------------------------------
 # A single-file patch is the baseline; if this matches, the hunk hashing is
 # right and any multi-file failure is about ordering, not content.
-patch-id < q-f1.patch
-patch-id < q-f2.patch
+patch-id :: q-f1.patch
+patch-id :: q-f2.patch
 # The identical change at line 30 instead of line 3. patch-id is defined to
 # ignore line numbers, so this must hash the same as a shallow patch would.
-patch-id < q-deep.patch
+patch-id :: q-deep.patch
 # Two files in both orders. --stable must give one id for both spellings and
 # --unstable must give two, so this pair pins which mode does what.
-patch-id < q-12.patch
-patch-id < q-21.patch
-patch-id --stable < q-12.patch
-patch-id --stable < q-21.patch
-patch-id --unstable < q-12.patch
-patch-id --unstable < q-21.patch
+patch-id :: q-12.patch
+patch-id :: q-21.patch
+patch-id --stable :: q-12.patch
+patch-id --stable :: q-21.patch
+patch-id --unstable :: q-12.patch
+patch-id --unstable :: q-21.patch
 # Three files, to catch a sort that only works for pairs.
-patch-id --stable < q-123.patch
-patch-id --stable < q-321.patch
-patch-id --unstable < q-123.patch
-patch-id --unstable < q-321.patch
+patch-id --stable :: q-123.patch
+patch-id --stable :: q-321.patch
+patch-id --unstable :: q-123.patch
+patch-id --unstable :: q-321.patch
 # --verbatim hashes the bytes as given, so it must differ from --unstable on
 # a patch whose whitespace and context are non-canonical.
-patch-id --verbatim < q-12.patch
-patch-id --verbatim < q-f1.patch
-patch-id --verbatim < q-u5.patch
+patch-id --verbatim :: q-12.patch
+patch-id --verbatim :: q-f1.patch
+patch-id --verbatim :: q-u5.patch
 # Changes carrying no hunk body at all.
-patch-id < q-rename.patch
-patch-id < q-mode.patch
+patch-id :: q-rename.patch
+patch-id :: q-mode.patch
 # Binary, with and without the encoded data.
-patch-id < q-bin.patch
-patch-id < q-binhdr.patch
+patch-id :: q-bin.patch
+patch-id :: q-binhdr.patch
 # The no-newline-at-eof marker is part of the hashed content.
-patch-id < q-nonl.patch
+patch-id :: q-nonl.patch
 # Context width must not change the id, since only +/- lines are hashed.
-patch-id < q-u0.patch
-patch-id < q-u5.patch
+patch-id :: q-u0.patch
+patch-id :: q-u5.patch
 # Whole-tree patches in both directions.
-patch-id < q-fwd-all.patch
-patch-id < q-rev-all.patch
-patch-id --stable < q-rev-all.patch
+patch-id :: q-fwd-all.patch
+patch-id :: q-rev-all.patch
+patch-id --stable :: q-rev-all.patch
 # A mail-formatted patch: the message body must not be hashed.
-patch-id < q-mail.patch
+patch-id :: q-mail.patch
 # Input with no diff in it must yield no id and no error.
-patch-id < /dev/null
+patch-id :: /dev/null
 
 # --- apply: acceptance and refusal -------------------------------------
 # Baseline: a patch that applies, checked and then applied for real.
@@ -115,6 +115,6 @@ apply --exclude=f1.txt --stat q-123.patch
 apply --include='f*.txt' --stat q-123.patch
 apply --exclude='*' --check -R q-123.patch
 # Reading from stdin instead of a named file.
-apply --stat < q-123.patch
-apply --check -R < q-f1.patch
-apply --numstat - < q-123.patch
+apply --stat :: q-123.patch
+apply --check -R :: q-f1.patch
+apply --numstat - :: q-123.patch

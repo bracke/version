@@ -121,36 +121,35 @@ multi-pack-index bogus
 # --- verify-pack ----------------------------------------------------------
 # The fixture's pack was written by real git, so the name, the object sizes
 # and the offsets are identical on both sides and every column is comparable.
-verify-pack .git/objects/pack/*.idx
-verify-pack -v .git/objects/pack/*.idx
-verify-pack --verbose .git/objects/pack/*.idx
-verify-pack -s .git/objects/pack/*.idx
-verify-pack --stat-only .git/objects/pack/*.idx
+verify-pack @pack:idx
+verify-pack -v @pack:idx
+verify-pack --verbose @pack:idx
+verify-pack -s @pack:idx
+verify-pack --stat-only @pack:idx
 # Feeding it the pack instead of the index, and feeding it nothing at all.
-verify-pack .git/objects/pack/*.pack
+verify-pack @pack:pack
 verify-pack
 verify-pack no-such-pack.idx
-verify-pack --bogus-option .git/objects/pack/*.idx
+verify-pack --bogus-option @pack:idx
 
 # --- unpack-objects -------------------------------------------------------
 # Every object in the pack is already present loose-or-packed, so unpacking it
 # back into the same repo must be a silent no-op that loses nothing.
-unpack-objects -q < .git/objects/pack/*.pack
-unpack-objects -n < .git/objects/pack/*.pack
-unpack-objects --strict -q < .git/objects/pack/*.pack
-# Every case here redirects stdin explicitly: the harness feeds the case file
-# itself on stdin, so a command that reads stdin would eat the remaining cases.
-unpack-objects -q < /dev/null
+unpack-objects -q :: .git/objects/pack/*.pack
+unpack-objects -n :: .git/objects/pack/*.pack
+unpack-objects --strict -q :: .git/objects/pack/*.pack
+# The input field supplies standard input independently for each command.
+unpack-objects -q :: /dev/null
 
 # --- pack-objects ---------------------------------------------------------
 # Pack *bytes* are deliberately allowed to differ, so only the exit status and
 # the non-pack stdout of the erroring forms are asserted here.
-pack-objects --stdout --revs < /dev/null > /dev/null
-pack-objects < /dev/null
-pack-objects --bogus-option --stdout < /dev/null > /dev/null
+pack-objects --stdout --revs :: /dev/null :: Quiet
+pack-objects :: /dev/null
+pack-objects --bogus-option --stdout :: /dev/null :: Quiet
 
 # --- index-pack -----------------------------------------------------------
 # --verify re-checks an existing pack against its index and prints nothing.
-index-pack --verify .git/objects/pack/*.pack
-index-pack < /dev/null
+index-pack --verify @pack:pack
+index-pack :: /dev/null
 index-pack --verify no-such-pack.pack

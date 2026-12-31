@@ -23,15 +23,15 @@ rev-parse --short=12 HEAD
 rev-parse --short=40 HEAD
 rev-parse --branches
 rev-parse --tags
-rev-parse --glob=refs/heads/*
-rev-parse --glob=refs/tags/*
+rev-parse --glob='refs/heads/*'
+rev-parse --glob='refs/tags/*'
 rev-parse --show-cdup
 rev-parse --sq-quote a b c
 rev-parse --sq-quote one
 rev-parse --default HEAD
 rev-parse --verify --default HEAD
 rev-parse --exclude=v1 --tags
-rev-parse --exclude=refs/tags/* --all
+rev-parse --exclude='refs/tags/*' --all
 rev-parse --disambiguate=42
 rev-parse --disambiguate=b1
 rev-parse --disambiguate=00

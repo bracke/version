@@ -7,8 +7,7 @@ rm -r e/deep
 rm d/f1.txt
 rm .
 rm -r .
-# A glob is already an explicit statement of breadth. Quoted, so the
-# pathspec reaches the tool instead of being expanded by the shell.
+# Each wildcard is passed as a literal pathspec.
 rm '*.txt'
 rm 'd/*'
 rm '*'

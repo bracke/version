@@ -1,10 +1,7 @@
 # --- shortlog -------------------------------------------------------------
-# Every case names its revision explicitly. With no revision and a
-# non-terminal stdin, git reads a log stream from stdin instead of walking
-# HEAD -- and the harness feeds the case file itself to stdin, so a bare
-# `shortlog` both diverges for an uninteresting reason and eats the rest of
-# the file. The one case below pins that difference down in isolation.
-shortlog < /dev/null
+# With no explicit revision and non-terminal input Git reads a log stream.
+# Give the bare shortlog case an empty stream.
+shortlog :: /dev/null
 # The default groups commits under "Author (n):" headings, indents each
 # subject, and sorts the groups by name; -s collapses each group to a count
 # and -n re-sorts by that count, so the three forms exercise three different
@@ -154,7 +151,7 @@ log -1 --date=raw
 log -1 --date=rfc2822
 log --format=%ad --date=short
 log --format=%cd --date=unix
-log --format=%ad|%cd --date=rfc2822
+log --format='%ad|%cd' --date=rfc2822
 log --format=%aD
 log --format=%at
 log --format=%s%x09%an

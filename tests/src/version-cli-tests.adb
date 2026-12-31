@@ -1,6 +1,5 @@
 with Ada.Characters.Latin_1;
 with Ada.Command_Line; use Ada.Command_Line;
-with Ada.Containers; use Ada.Containers;
 with Ada.Directories;
 with Ada.IO_Exceptions;
 with Ada.Strings.Fixed;
@@ -9,7 +8,9 @@ with Ada.Strings.Unbounded;
 with AUnit.Assertions;
 with AUnit.Test_Cases;
 
-with GNAT.OS_Lib;
+with Hostkit.Process;
+with Project_Tools.Files;
+with Project_Tools.Processes;
 
 with Version.Availability;
 with Version.Archive;
@@ -44,7 +45,7 @@ package body Version.CLI.Tests is
    --  A hardcoded absolute path worked on one machine and failed every one of
    --  these tests anywhere else, CI included.
    Version_Bin : constant String :=
-     Version.Test_Support.CLI_Command (Ada.Directories.Current_Directory);
+     Ada.Directories.Full_Name (if Ada.Directories.Exists ("bin/main.exe") then "bin/main.exe" else "bin/main");
 
    function Join (Left, Right : String) return String renames Version.Test_Support.Join;
 
@@ -82,7 +83,7 @@ package body Version.CLI.Tests is
          raise;
    end Commit_File;
 
-   function Shell_Quote (Text : String) return String is
+   function Quote_Argument (Text : String) return String is
       Result : Ada.Strings.Unbounded.Unbounded_String :=
         Ada.Strings.Unbounded.To_Unbounded_String ("'");
    begin
@@ -95,46 +96,71 @@ package body Version.CLI.Tests is
       end loop;
       Ada.Strings.Unbounded.Append (Result, "'");
       return Ada.Strings.Unbounded.To_String (Result);
-   end Shell_Quote;
+   end Quote_Argument;
 
-   function Run_CLI (Root, Command : String) return String is
-      Output : constant String := Root & ".cli.out";
+   function Git_Output (Root, Arguments : String) return String is
+      package P renames Project_Tools.Processes;
+      Result : constant P.Captured_Process :=
+        P.Capture ("Git oracle", Root, P.Locate_Command ("git"), P.Split_Arguments (Arguments));
+      Data : constant String := Ada.Strings.Unbounded.To_String (Result.Output);
+      Last : Natural := Data'Last;
    begin
-      Version.Git_Fixtures.Run
-        (Root, Version_Bin & " " & Command & " > " & Shell_Quote (Output) & " 2>&1");
-      return Version.Test_Support.Read_Text_File (Output);
-   end Run_CLI;
+      Assert (Result.Status = 0, "git " & Arguments & " failed");
+      while Last > 0 and then Data (Last) in ASCII.CR | ASCII.LF loop
+         Last := Last - 1;
+      end loop;
+      return Data (1 .. Last);
+   end Git_Output;
+
+   procedure Check_Parent_Count (Root : String; Count : Natural) is
+      Output : constant String := Git_Output (Root, "rev-list --parents -n 1 HEAD");
+   begin
+      Assert (Ada.Strings.Fixed.Count (Output, " ") = Count, "unexpected parent count for " & Output);
+   end Check_Parent_Count;
 
    procedure Run_CLI_Capture
      (Root    : String;
       Command : String;
       Output  : out Ada.Strings.Unbounded.Unbounded_String;
-      Status  : out Integer)
+      Status  : out Integer;
+      Input   : String := "";
+      Raw     : Boolean := False)
    is
-      Output_Path : constant String := Root & ".cli.out";
-      Old_Dir     : constant String := Ada.Directories.Current_Directory;
-      Args        : GNAT.OS_Lib.Argument_List :=
-        [1 => new String'("-c"),
-         2 => new String'
-           (Version_Bin & " " & Command & " > " & Shell_Quote (Output_Path) & " 2>&1")];
+      Scratch : constant String := Version.Test_Support.Fresh_Temp_Dir ("cli");
+      Output_Path : constant String := Scratch & "/output";
+      Args : Hostkit.String_Vectors.Vector;
+      Result : Hostkit.Process.Process_Outcome;
    begin
-      Ada.Directories.Set_Directory (Root);
-      Status := GNAT.OS_Lib.Spawn
-        (Program_Name => Version.Test_Support.Shell_Program, Args => Args);
-      Ada.Directories.Set_Directory (Old_Dir);
-      GNAT.OS_Lib.Free (Args (1));
-      GNAT.OS_Lib.Free (Args (2));
+      for Word of Project_Tools.Processes.Split_Arguments (Command) loop
+         Args.Append (Word);
+      end loop;
+      Result := Hostkit.Process.Run_Captured
+        (Version_Bin, Args, Working_Directory => Root, Stdout_Path => Output_Path,
+         Stdin_Path => Input, Stderr_Path => Output_Path, Timeout_Ms => 30_000);
+      if not Result.Started or else Result.Timed_Out then
+         raise Program_Error with "could not complete " & Command;
+      end if;
+      Status := Result.Exit_Status;
       Output := Ada.Strings.Unbounded.To_Unbounded_String
-        (Version.Test_Support.Read_Text_File (Output_Path));
+        (if Raw then Project_Tools.Files.Read_Raw_File (Output_Path)
+         else Version.Test_Support.Read_Text_File (Output_Path));
+      Version.Test_Support.Cleanup (Scratch);
    exception
       when others =>
-         if Ada.Directories.Current_Directory /= Old_Dir then
-            Ada.Directories.Set_Directory (Old_Dir);
-         end if;
-         GNAT.OS_Lib.Free (Args (1));
-         GNAT.OS_Lib.Free (Args (2));
+         Version.Test_Support.Cleanup (Scratch);
          raise;
    end Run_CLI_Capture;
+
+   function Run_CLI (Root, Command : String) return String is
+      Output : Ada.Strings.Unbounded.Unbounded_String;
+      Status : Integer;
+   begin
+      Run_CLI_Capture (Root, Command, Output, Status);
+      if Status /= 0 then
+         raise Program_Error with Command & " failed " & Ada.Strings.Unbounded.To_String (Output);
+      end if;
+      return Ada.Strings.Unbounded.To_String (Output);
+   end Run_CLI;
 
    function Stash_Ref_Path (Root : String) return String
      renames Version.Stash_Test_Support.Stash_Ref_Path;
@@ -1159,7 +1185,7 @@ package body Version.CLI.Tests is
         ("merge ff-topic",
          "Fast-forward",
          "merge command fast-forward output");
-      Version.Git_Fixtures.Run (Root, "test -f ff.txt");
+      Assert (Ada.Directories.Exists (Join (Root, "ff.txt")), "expected ff.txt");
       Check_Success
         ("merge ff-topic",
          "Already up to date.",
@@ -1189,11 +1215,9 @@ package body Version.CLI.Tests is
          "Merge made by the 'ort' strategy.",
          "merge command clean merge accepts progress verbosity options");
 
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log --format=%s -1)"" = ""cli-merge-message""");
-      Version.Git_Fixtures.Run (Root, "test -f topic.txt");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git rev-list --parents -n 1 HEAD | wc -w)"" = ""3""");
+      Assert (Git_Output (Root, "log --format=%s -1") = "cli-merge-message", "merge subject");
+      Assert (Ada.Directories.Exists (Join (Root, "topic.txt")), "expected topic.txt");
+      Check_Parent_Count (Root, 2);
 
       Check_Success
         ("branch create quiet-topic",
@@ -1229,9 +1253,8 @@ package body Version.CLI.Tests is
                "merge --quiet must suppress success and stat output");
          end;
       end;
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log --format=%s -1)"" = ""quiet-merge""");
-      Version.Git_Fixtures.Run (Root, "test -f quiet-topic.txt");
+      Assert (Git_Output (Root, "log --format=%s -1") = "quiet-merge", "merge subject");
+      Assert (Ada.Directories.Exists (Join (Root, "quiet-topic.txt")), "expected quiet-topic.txt");
 
       Ada.Directories.Set_Directory (Old_Dir);
    exception
@@ -1248,7 +1271,7 @@ package body Version.CLI.Tests is
       Root    : constant String :=
         Version.Temp_Fixture.Root (Version.Temp_Fixture.Test_Case (T));
       Old_Dir : constant String := Ada.Directories.Current_Directory;
-      Message_Path : constant String := Root & ".merge-message";
+      Message_Path : constant String := Root & "/.git/merge-message";
 
       procedure Check_Success (Command, Output_Fragment, Context : String) is
          Output : Ada.Strings.Unbounded.Unbounded_String;
@@ -1319,17 +1342,16 @@ package body Version.CLI.Tests is
 
       Check_Success
         ("merge --no-ff --stat --summary --compact-summary --log=1 "
-         & "--signoff --cleanup=strip -F " & Shell_Quote (Message_Path),
+         & "--signoff --cleanup=strip -F " & Quote_Argument (Message_Path),
          "Merge made by the 'ort' strategy.",
          "merge no-target upstream with expanded options");
 
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log -1 --format=%s)"" = ""cli upstream merge""");
-      Version.Git_Fixtures.Run
-        (Root, "git log -1 --format=%B | grep -q 'topic subject'");
-      Version.Git_Fixtures.Run
-        (Root, "git log -1 --format=%B | grep -q 'Signed-off-by: Test <test@example.com>'");
-      Version.Git_Fixtures.Run (Root, "test -f topic.txt");
+      Assert (Git_Output (Root, "log -1 --format=%s") = "cli upstream merge", "merge subject");
+      Assert_Contains
+        (Git_Output (Root, "log -1 --format=%B"), "topic subject", "merge message");
+      Assert_Contains
+        (Git_Output (Root, "log -1 --format=%B"), "Signed-off-by: Test <test@example.com>", "merge message");
+      Assert (Ada.Directories.Exists (Join (Root, "topic.txt")), "expected topic.txt");
 
       Check_Success
         ("branch create stat-topic",
@@ -1374,7 +1396,7 @@ package body Version.CLI.Tests is
                "merge.stat config still reports merge strategy");
          end;
       end;
-      Version.Git_Fixtures.Run (Root, "test -f stat-topic.txt");
+      Assert (Ada.Directories.Exists (Join (Root, "stat-topic.txt")), "expected stat-topic.txt");
 
       Ada.Directories.Set_Directory (Old_Dir);
    exception
@@ -1431,23 +1453,19 @@ package body Version.CLI.Tests is
          "Automatic merge went well; stopped before committing as requested",
          "merge no-commit");
 
-      Version.Git_Fixtures.Run (Root, "test -f .git/MERGE_HEAD");
-      Version.Git_Fixtures.Run
-        (Root, "grep -q no-commit-message .git/MERGE_MSG");
-      Version.Git_Fixtures.Run (Root, "test -f topic.txt");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git rev-list --parents -n 1 HEAD | wc -w)"" = ""2""");
+      Assert (Ada.Directories.Exists (Join (Root, ".git/MERGE_HEAD")), "expected .git/MERGE_HEAD");
+      Assert_Contains (File_Text (Root, ".git/MERGE_MSG"), "no-commit-message", "pending merge");
+      Assert (Ada.Directories.Exists (Join (Root, "topic.txt")), "expected topic.txt");
+      Check_Parent_Count (Root, 1);
 
       Check_Success
         ("merge --continue",
          "continued merge",
          "merge no-commit continue");
 
-      Version.Git_Fixtures.Run (Root, "test ! -e .git/MERGE_HEAD");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log --format=%s -1)"" = ""no-commit-message""");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git rev-list --parents -n 1 HEAD | wc -w)"" = ""3""");
+      Assert (not Ada.Directories.Exists (Join (Root, ".git/MERGE_HEAD")), "unexpected merge state");
+      Assert (Git_Output (Root, "log --format=%s -1") = "no-commit-message", "merge subject");
+      Check_Parent_Count (Root, 2);
 
       Ada.Directories.Set_Directory (Old_Dir);
    exception
@@ -1521,12 +1539,10 @@ package body Version.CLI.Tests is
             "conflicting merge output must not include Version-internal summary");
       end;
 
-      Version.Git_Fixtures.Run (Root, "test -f .git/MERGE_HEAD");
-      Version.Git_Fixtures.Run (Root, "test -f .git/AUTO_MERGE");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git cat-file -t $(cat .git/AUTO_MERGE))"" = ""tree""");
-      Version.Git_Fixtures.Run
-        (Root, "test -n ""$(git ls-files -u -- a.txt)""");
+      Assert (Ada.Directories.Exists (Join (Root, ".git/MERGE_HEAD")), "expected .git/MERGE_HEAD");
+      Assert (Ada.Directories.Exists (Join (Root, ".git/AUTO_MERGE")), "expected .git/AUTO_MERGE");
+      Assert (Git_Output (Root, "cat-file -t AUTO_MERGE") = "tree", "AUTO_MERGE type");
+      Assert (Git_Output (Root, "ls-files -u -- a.txt") /= "", "expected unresolved index entries");
 
       Ada.Directories.Set_Directory (Old_Dir);
    exception
@@ -1620,7 +1636,8 @@ package body Version.CLI.Tests is
          Assert (Status /= 0, "modify/delete merge must fail");
          Assert_Contains
            (Ada.Strings.Unbounded.To_String (Output),
-            "CONFLICT (modify/delete): md.txt deleted in HEAD and modified in md-topic.  Version md-topic of md.txt left in tree.",
+            "CONFLICT (modify/delete): md.txt deleted in HEAD and modified in md-topic.  "
+            & "Version md-topic of md.txt left in tree.",
             "modify/delete conflict diagnostic output");
       end;
 
@@ -1702,7 +1719,7 @@ package body Version.CLI.Tests is
         ("merge --abort",
          "",
          "merge rename/rename abort");
-      Version.Git_Fixtures.Run (Root, "mkdir -p dr");
+      Ada.Directories.Create_Path (Join (Root, "dr"));
       Write_File (Root, "dr/base.txt", "base" & Character'Val (10));
       Version.Git_Fixtures.Run (Root, "git add dr/base.txt");
       Version.Write.Save ("directory rename base");
@@ -1717,9 +1734,9 @@ package body Version.CLI.Tests is
         ("branch switch dr-topic",
          "switched to branch dr-topic",
          "merge directory rename fixture switch topic");
-      Version.Git_Fixtures.Run (Root, "mkdir -p dr-renamed");
+      Ada.Directories.Create_Path (Join (Root, "dr-renamed"));
       Version.Git_Fixtures.Run (Root, "git mv dr/base.txt dr-renamed/base.txt");
-      Version.Git_Fixtures.Run (Root, "rmdir dr");
+      Ada.Directories.Delete_Directory (Join (Root, "dr"));
       Version.Write.Save ("topic rename directory");
       Check_Success
         ("branch switch main",
@@ -1735,7 +1752,8 @@ package body Version.CLI.Tests is
          Assert (Status /= 0, "directory rename conflict merge must fail");
          Assert_Contains
            (Ada.Strings.Unbounded.To_String (Output),
-            "CONFLICT (file location): dr/new.txt added in HEAD inside a directory that was renamed in dr-topic, suggesting it should perhaps be moved to dr-renamed/new.txt.",
+            "CONFLICT (file location): dr/new.txt added in HEAD inside a directory that "
+            & "was renamed in dr-topic, suggesting it should perhaps be moved to dr-renamed/new.txt.",
             "directory rename file-location diagnostic output");
          Assert_Not_Contains
            (Ada.Strings.Unbounded.To_String (Output),
@@ -2175,8 +2193,8 @@ package body Version.CLI.Tests is
            (Output, "Ignored files:", "ignored status section");
          Assert_Contains
            (Output,
-            Ada.Characters.Latin_1.HT & "build/generated.txt",
-            "ignored status reports ignored directory content");
+            Ada.Characters.Latin_1.HT & "build/" & ASCII.LF,
+            "ignored status collapses the directory");
          Assert_Contains
            (Output,
             Ada.Characters.Latin_1.HT & "ignored.log",
@@ -2207,7 +2225,9 @@ package body Version.CLI.Tests is
          Output : constant String := Run_CLI (Root, "status --short --ignored");
       begin
          Assert_Contains
-           (Output, "!! build/generated.txt",
+           (Output, "!! build/" & ASCII.LF, "short ignored status collapses the directory");
+         Assert_Contains
+           (Run_CLI (Root, "status --short --ignored -uall"), "!! build/generated.txt",
             "short ignored status reports ignored directory content");
          Assert_Contains
            (Output, "!! ignored.log",
@@ -2270,12 +2290,12 @@ package body Version.CLI.Tests is
 
       procedure Check
         (Command : String; Expected_Status : Integer; Expected_Output : String;
-         Context : String)
+         Context : String; Input : String := ""; Raw : Boolean := False)
       is
          Output : Ada.Strings.Unbounded.Unbounded_String;
          Status : Integer;
       begin
-         Run_CLI_Capture (Root, Command, Output, Status);
+         Run_CLI_Capture (Root, Command, Output, Status, Input, Raw);
          --  Say what came back: a status alone is no report on a host one
          --  cannot reach, and the output explains the status.
          Assert
@@ -2378,23 +2398,22 @@ package body Version.CLI.Tests is
          "check-ignore non-matching only preserves failure status");
 
       Check
-        ("check-ignore --stdin < check-ignore.stdin",
+        ("check-ignore --stdin",
          0,
          "ignored.log" & Character'Val (10) & "build/generated.txt",
-         "check-ignore stdin newline input");
+         "check-ignore stdin newline input", Input => Join (Root, "check-ignore.stdin"));
 
       Check
-        ("check-ignore --stdin -z < check-ignore.nul | od -An -tx1 | tr -d ' \n'",
+        ("check-ignore --stdin -z",
          0,
-         "69676e6f7265642e6c6f6700"
-         & "6275696c642f67656e6572617465642e74787400",
-         "check-ignore stdin nul input and output");
+         "ignored.log" & ASCII.NUL & "build/generated.txt" & ASCII.NUL,
+         "check-ignore stdin nul input and output", Input => Join (Root, "check-ignore.nul"), Raw => True);
 
       Check
-        ("check-ignore -z ignored.log visible.txt | od -An -tx1 | tr -d ' \n'",
+        ("check-ignore -z ignored.log visible.txt",
          0,
-         "69676e6f7265642e6c6f6700",
-         "check-ignore argv nul output");
+         "ignored.log" & ASCII.NUL,
+         "check-ignore argv nul output", Raw => True);
 
       Check
         ("check-ignore tracked.log",
@@ -3249,19 +3268,19 @@ package body Version.CLI.Tests is
 
       Check_Success ("init", "Git repository in", "init default");
       Check_Success
-        ("init " & Shell_Quote (Normal_Path),
+        ("init " & Quote_Argument (Normal_Path),
          "Git repository in",
          "init explicit path");
       Check_Success
-        ("init --bare " & Shell_Quote (Bare_Path),
+        ("init --bare " & Quote_Argument (Bare_Path),
          "Git repository in",
          "init bare explicit path");
       Check_Success
-        ("init --object-format=sha256 " & Shell_Quote (Root & "-init-256"),
+        ("init --object-format=sha256 " & Quote_Argument (Root & "-init-256"),
          "Git repository in",
          "init sha256 object format");
       Check_Success
-        ("init --ref-format=reftable " & Shell_Quote (Root & "-init-reftable"),
+        ("init --ref-format=reftable " & Quote_Argument (Root & "-init-reftable"),
          "Git repository in",
          "init reftable ref format");
    end CLI_Init_Option_Parsing_Is_Frozen;
@@ -3375,11 +3394,11 @@ package body Version.CLI.Tests is
       --  landed on, as a detaching checkout does; it does not announce the
       --  worktree itself. Run_CLI_Capture folds both streams together.
       Check_Success
-        ("worktree add " & Shell_Quote (Normal_Path) & " feature",
+        ("worktree add " & Quote_Argument (Normal_Path) & " feature",
          "Preparing worktree (checking out 'feature')",
          "worktree add normal");
       Check_Success
-        ("worktree add " & Shell_Quote (Detached_Path) & " --detach HEAD",
+        ("worktree add " & Quote_Argument (Detached_Path) & " --detach HEAD",
          "HEAD is now at ",
          "worktree add trailing detach");
       Ada.Directories.Set_Directory (Old_Dir);
@@ -3932,18 +3951,18 @@ package body Version.CLI.Tests is
       Commit_File (Root, "a.txt", "one" & Character'Val (10), "base");
 
       Check_Silent
-        ("archive HEAD --output " & Shell_Quote (Tar_Output),
+        ("archive HEAD --output " & Quote_Argument (Tar_Output),
          "archive tar output");
       Assert (Ada.Directories.Exists (Tar_Output), "tar archive must be written");
 
       Check_Silent
-        ("archive HEAD --output " & Shell_Quote (Zip_Output),
+        ("archive HEAD --output " & Quote_Argument (Zip_Output),
          "archive zip output inferred");
       Assert (Ada.Directories.Exists (Zip_Output), "zip archive must be written");
 
       Check_Silent
         ("archive HEAD --output "
-         & Shell_Quote (Literal_Output)
+         & Quote_Argument (Literal_Output)
          & " -- --not-an-option",
          "archive option-looking pathspec after separator");
       Assert
@@ -4778,8 +4797,6 @@ package body Version.CLI.Tests is
       Root    : constant String :=
         Version.Temp_Fixture.Root (Version.Temp_Fixture.Test_Case (T));
       Old_Dir : constant String := Ada.Directories.Current_Directory;
-      Output  : Ada.Strings.Unbounded.Unbounded_String;
-      Status  : Integer;
    begin
       Version.Init.Init (Root);
       Configure_User (Root);
@@ -5220,7 +5237,7 @@ package body Version.CLI.Tests is
 
       Run_CLI_Capture
         (Root,
-         "status " & Shell_Quote (":(bogus)a.txt"),
+         "status " & Quote_Argument (":(bogus)a.txt"),
          Output,
          Status);
       Assert (Status /= 0, "status must reject unsupported pathspec magic");
@@ -5231,7 +5248,7 @@ package body Version.CLI.Tests is
 
       Run_CLI_Capture
         (Root,
-         "diff " & Shell_Quote (":(from-file:paths.txt)a.txt"),
+         "diff " & Quote_Argument (":(from-file:paths.txt)a.txt"),
          Output,
          Status);
       Assert (Status /= 0, "diff must reject unsupported from-file pathspec magic");
@@ -5243,7 +5260,7 @@ package body Version.CLI.Tests is
 
       Run_CLI_Capture
         (Root,
-         "stash push " & Shell_Quote (":(from-file:paths.txt)a.txt"),
+         "stash push " & Quote_Argument (":(from-file:paths.txt)a.txt"),
          Output,
          Status);
       Assert (Status /= 0, "stash push must reject unsupported from-file pathspec magic");

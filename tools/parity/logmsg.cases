@@ -1,5 +1,5 @@
 # Message rendering across the log/show family, over commits that actually
-# have bodies (see logmsg.fixture).
+# have bodies (see Make_Logmsg in coverage/prepare_fixture.adb).
 #
 # Default (medium) format: the WHOLE message, indented, blank body lines kept
 # as git's 4-space prefix -- not just the subject.

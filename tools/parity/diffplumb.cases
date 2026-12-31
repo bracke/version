@@ -93,21 +93,21 @@ diff-index --cached nosuchrev
 # patch-id must hash the diff content and ignore line numbers and blob ids;
 # each patch shape (single hunk, whole tree, rename, binary) is a separate
 # parser path.
-patch-id < p-mod.patch
-patch-id < p-all.patch
-patch-id < p-rename.patch
-patch-id < p-bin.patch
-patch-id < p-mode.patch
+patch-id :: p-mod.patch
+patch-id :: p-all.patch
+patch-id :: p-rename.patch
+patch-id :: p-bin.patch
+patch-id :: p-mode.patch
 # The three hashing modes disagree deliberately, so all three are pinned.
-patch-id --stable < p-all.patch
-patch-id --unstable < p-all.patch
-patch-id --verbatim < p-all.patch
-patch-id --stable < p-mod.patch
-patch-id --unstable < p-mod.patch
+patch-id --stable :: p-all.patch
+patch-id --unstable :: p-all.patch
+patch-id --verbatim :: p-all.patch
+patch-id --stable :: p-mod.patch
+patch-id --unstable :: p-mod.patch
 # Input that contains no diff at all must produce no id rather than a bogus
 # one, and must not be an error.
-patch-id < p-junk.patch
-patch-id < /dev/null
+patch-id :: p-junk.patch
+patch-id :: /dev/null
 
 # --- apply -------------------------------------------------------------
 # --check is the read-only predicate: it must accept a patch that applies and
@@ -132,7 +132,7 @@ apply --summary p-mode.patch
 apply --numstat p-all.patch
 apply --numstat p-bin.patch
 apply --stat --summary p-all.patch
-apply --stat < p-all.patch
+apply --stat :: p-all.patch
 # Real applications: every change type the patch format encodes.
 apply p-mod.patch
 apply p-add.patch

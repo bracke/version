@@ -1,3 +1,5 @@
+with AUnit.Test_Filters;
+with AUnit.Options;
 with Ada.Command_Line;
 with Version.Platform;
 with AUnit;
@@ -15,6 +17,8 @@ procedure Tests is
    function Runner is new AUnit.Run.Test_Runner_With_Status (All_Suites.Suite);
    Reporter : AUnit.Reporter.Text.Text_Reporter;
    Status   : AUnit.Status;
+   Filter   : aliased AUnit.Test_Filters.Name_Filter;
+   Options  : AUnit.Options.AUnit_Options := AUnit.Options.Default_Options;
 begin
    --  Byte-exact output, the way bin/main sets it up: the suite prints
    --  captured transcripts, and a host terminator in the report would
@@ -41,7 +45,13 @@ begin
    Ada.Environment_Variables.Set ("MSYS_NO_PATHCONV", "1");
    Ada.Environment_Variables.Set ("MSYS2_ARG_CONV_EXCL", "*");
 
-   Status := Runner (Reporter);
+   if Ada.Command_Line.Argument_Count = 2 and then Ada.Command_Line.Argument (1) = "--only" then
+      AUnit.Test_Filters.Set_Name (Filter, Ada.Command_Line.Argument (2));
+      Options.Filter := Filter'Unchecked_Access;
+   elsif Ada.Command_Line.Argument_Count /= 0 then
+      raise Constraint_Error with "usage: tests [--only NAME_PREFIX]";
+   end if;
+   Status := Runner (Reporter, Options);
 
    if Status /= AUnit.Success then
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);

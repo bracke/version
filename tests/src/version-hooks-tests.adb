@@ -1,3 +1,4 @@
+with Fixture_Programs;
 with Ada.Calendar;
 with Ada.Command_Line; use Ada.Command_Line;
 with Ada.Directories;
@@ -14,6 +15,7 @@ with Version.CLI; use Version.CLI;
 with Version.Cherry_Pick;
 with Version.Clone;
 with Version.Git_Fixtures;
+with Project_Tools.Processes;
 with Version.Init;
 with Version.Platform; use Version.Platform;
 with Version.Push;
@@ -24,6 +26,28 @@ with Version.Write;
 with Version.Worktrees;
 
 package body Version.Hooks.Tests is
+   package P renames Project_Tools.Processes;
+   function A (Text : String) return Ada.Strings.Unbounded.Unbounded_String renames P.Argument;
+
+   procedure Check_Subject (Root, Expected : String) is
+      Result : constant P.Captured_Process := P.Capture
+        ("commit subject", Root, P.Locate_Command ("git"),
+         P.Arguments ([A ("log"), A ("--format=%s"), A ("-1")]));
+      Actual : constant String := Ada.Strings.Unbounded.To_String (Result.Output);
+   begin
+      AUnit.Assertions.Assert
+        (Result.Status = 0 and then (Actual = Expected or else Actual = Expected & ASCII.LF),
+         "expected subject " & Expected & ", got " & Actual);
+   end Check_Subject;
+
+   procedure Restore_Objects (Root : String) is
+      Path : constant String := Version.Test_Support.Join (Root, ".git/objects");
+   begin
+      if Ada.Directories.Exists (Path) then
+         Ada.Directories.Delete_File (Path);
+      end if;
+      Ada.Directories.Rename (Path & ".saved", Path);
+   end Restore_Objects;
 
    use AUnit.Assertions;
    use AUnit.Test_Cases.Registration;
@@ -35,7 +59,7 @@ package body Version.Hooks.Tests is
    begin
       if Version.Platform.Current /= Version.Platform.POSIX_Platform then
          raise AUnit.Assertions.Assertion_Error
-           with "POSIX hook script test skipped on non-POSIX platform";
+           with "POSIX hook test skipped on non-POSIX platform";
       end if;
    end Skip_Unless_POSIX;
 
@@ -55,12 +79,10 @@ package body Version.Hooks.Tests is
       Version.Git_Fixtures.Run (Root, "git config gc.auto 0");
    end Configure_User;
 
-   procedure Write_Hook (Root : String; Name : String; Content : String) is
+   procedure Write_Hook
+     (Root, Name : String; Job : Fixture_Programs.Action; Data : String := "") is
    begin
-      Version.Test_Support.Write_Text_File
-        (Join (Join (Join (Root, ".git"), "hooks"), Name),
-         "#!/bin/sh" & Character'Val (10) & Content);
-      Version.Git_Fixtures.Run (Root, "chmod +x .git/hooks/" & Name);
+      Fixture_Programs.Install (Join (Join (Join (Root, ".git"), "hooks"), Name), Job, Data);
    end Write_Hook;
 
    procedure Init_Staged_File (Root : String; Text : String := "content") is
@@ -126,13 +148,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "pre-commit",
-         "echo ran > hook-ran.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Mark,
+                  "hook-ran.txt" & ASCII.LF & "ran");
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("with hook");
       Assert
@@ -155,13 +172,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "pre-commit",
-         "echo blocked > hook-blocked.txt"
-         & Character'Val (10)
-         & "exit 1"
-         & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Block,
+                  "hook-blocked.txt" & ASCII.LF & "blocked");
       Ada.Directories.Set_Directory (Root);
       begin
          Version.Write.Save ("blocked");
@@ -189,17 +201,11 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "commit-msg",
-         "echo edited message > ""$1"""
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "commit-msg", Fixture_Programs.Message,
+                  "edited message");
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("original message");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log --format=%s -1)"" = ""edited message""");
+      Check_Subject (Root, "edited message");
       Ada.Directories.Set_Directory (Old);
    exception
       when others =>
@@ -217,13 +223,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "commit-msg",
-         "echo rejected > commit-msg-blocked.txt"
-         & Character'Val (10)
-         & "exit 1"
-         & Character'Val (10));
+      Write_Hook (Root, "commit-msg", Fixture_Programs.Block,
+                  "commit-msg-blocked.txt" & ASCII.LF & "rejected");
       Ada.Directories.Set_Directory (Root);
       begin
          Version.Write.Save ("blocked by message hook");
@@ -255,7 +256,7 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook (Root, "pre-commit", "exit 1" & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Reject);
       Ada.Directories.Set_Directory (Root);
       begin
          Version.Write.Save ("restore cwd");
@@ -283,7 +284,7 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook (Root, "pre-commit", "exit 1" & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Reject);
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save (Message => "bypass", Run_Hooks => False);
       Assert
@@ -306,13 +307,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo post > post-commit-ran.txt"
-         & Character'Val (10)
-         & "exit 1"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Block,
+                  "post-commit-ran.txt" & ASCII.LF & "post");
       Ada.Directories.Set_Directory (Root);
       begin
          Version.Write.Save ("post commit failure is reported only");
@@ -346,13 +342,8 @@ package body Version.Hooks.Tests is
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("initial commit");
 
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo amend post > amend-post-commit.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                  "amend-post-commit.txt" & ASCII.LF & "amend post");
       Version.Test_Support.Write_Text_File
         (Join (Root, "a.txt"), "amended" & Character'Val (10));
       Version.Git_Fixtures.Run (Root, "git add a.txt");
@@ -361,8 +352,7 @@ package body Version.Hooks.Tests is
       Assert
         (Ada.Directories.Exists (Join (Root, "amend-post-commit.txt")),
          "amend-created commit must run post-commit hook");
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log --format=%s -1)"" = ""amended commit""");
+      Check_Subject (Root, "amended commit");
       Ada.Directories.Set_Directory (Old);
    exception
       when others =>
@@ -379,15 +369,7 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "post-commit",
-         "git rev-parse HEAD > post-commit-head.txt"
-         & Character'Val (10)
-         & "git log --format=%s -1 > post-commit-subject.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Head);
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("visible to post commit");
       Assert
@@ -420,15 +402,7 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "post-commit",
-         "pwd > post-commit-pwd.txt"
-         & Character'Val (10)
-         & "printf '%s\n' ""$GIT_WORK_TREE"" > post-commit-work-tree.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Worktree);
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("post commit cwd");
       Assert
@@ -462,14 +436,9 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook (Root, "pre-commit", "exit 1" & Character'Val (10));
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo should-not-run > post-commit-should-not-run.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Reject);
+      Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                  "post-commit-should-not-run.txt" & ASCII.LF & "should-not-run");
       Ada.Directories.Set_Directory (Root);
       begin
          Version.Write.Save ("blocked before commit");
@@ -502,14 +471,9 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Init_Staged_File (Root);
-      Write_Hook (Root, "commit-msg", "exit 1" & Character'Val (10));
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo should-not-run > post-commit-after-commit-msg.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "commit-msg", Fixture_Programs.Reject);
+      Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                  "post-commit-after-commit-msg.txt" & ASCII.LF & "should-not-run");
       Ada.Directories.Set_Directory (Root);
       begin
          Version.Write.Save ("blocked by commit msg before commit");
@@ -551,13 +515,8 @@ package body Version.Hooks.Tests is
       end if;
 
       Init_Staged_File (Root);
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo should-not-run > disabled-post-commit.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                  "disabled-post-commit.txt" & ASCII.LF & "should-not-run");
       Ada.Environment_Variables.Set ("VERSION_NO_HOOKS", "1");
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("hooks disabled");
@@ -598,15 +557,7 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Version.Init.Init (Root);
-      Write_Hook
-        (Root,
-         "pre-commit",
-         "echo stdout-line"
-         & Character'Val (10)
-         & "echo stderr-line >&2"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Output);
       Ada.Directories.Set_Directory (Root);
       Result :=
         Version.Hooks.Run_Hook (Version.Repository.Open, "pre-commit", Args);
@@ -633,15 +584,10 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Version.Init.Init (Root);
-      Version.Test_Support.Write_Text_File
-        (Join (Join (Join (Root, ".git"), "hooks"), "pre-commit"),
-         "#!/bin/sh"
-         & Character'Val (10)
-         & "echo should-not-run > non-executable-ran.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
-      Version.Git_Fixtures.Run (Root, "chmod -x .git/hooks/pre-commit");
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Mark,
+                  "non-executable-ran.txt" & ASCII.LF & "should-not-run");
+      P.Run ("hook fixture", Root, P.Locate_Command ("chmod"),
+             P.Arguments ([A ("-x"), A (".git/hooks/pre-commit")]), Quiet => True);
       Ada.Directories.Set_Directory (Root);
       Result :=
         Version.Hooks.Run_Hook (Version.Repository.Open, "pre-commit", Args);
@@ -735,17 +681,10 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Version.Init.Init (Root);
-      Version.Test_Support.Write_Text_File
-        (Join (Root, "outside-hook.sh"),
-         "#!/bin/sh"
-         & Character'Val (10)
-         & "echo escaped > symlink-hook-ran.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
-      Version.Git_Fixtures.Run (Root, "chmod +x outside-hook.sh");
-      Version.Git_Fixtures.Run
-        (Root, "ln -s ../../outside-hook.sh .git/hooks/pre-commit");
+      Fixture_Programs.Install (Join (Root, "outside-hook"), Fixture_Programs.Mark,
+                                "symlink-hook-ran.txt" & ASCII.LF & "escaped");
+      P.Run ("hook fixture", Root, P.Locate_Command ("ln"),
+             P.Arguments ([A ("-s"), A ("../../outside-hook"), A (".git/hooks/pre-commit")]), Quiet => True);
       Ada.Directories.Set_Directory (Root);
       Result :=
         Version.Hooks.Run_Hook (Version.Repository.Open, "pre-commit", Args);
@@ -793,21 +732,7 @@ package body Version.Hooks.Tests is
       Init_Staged_File (Root);
       Ada.Environment_Variables.Set
         ("GIT_INDEX_FILE", Join (Root, "outside-index"));
-      Write_Hook
-        (Root,
-         "pre-commit",
-         "pwd > hook-pwd.txt"
-         & Character'Val (10)
-         & "printf '%s\n' ""$GIT_DIR"" > hook-git-dir.txt"
-         & Character'Val (10)
-         & "printf '%s\n' ""$GIT_COMMON_DIR"" > hook-common-dir.txt"
-         & Character'Val (10)
-         & "printf '%s\n' ""$GIT_WORK_TREE"" > hook-work-tree.txt"
-         & Character'Val (10)
-         & "printf '%s\n' ""$GIT_INDEX_FILE"" > hook-index-file.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "pre-commit", Fixture_Programs.Environment);
       Ada.Directories.Set_Directory (Root);
       Version.Write.Save ("env");
       Assert
@@ -867,13 +792,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Version.Git_Fixtures.Init_Repo_With_One_Commit (Root);
-      Write_Hook
-        (Root,
-         "post-checkout",
-         "echo ""$1 $2 $3"" > checkout-args.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-checkout", Fixture_Programs.Checkout,
+                  "checkout-args.txt");
       Ada.Directories.Set_Directory (Root);
       Version.Branch.Create_Branch ("topic");
       Version.Branch.Switch_Branch ("topic");
@@ -901,13 +821,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Version.Git_Fixtures.Init_Repo_With_One_Commit (Root);
-      Write_Hook
-        (Root,
-         "post-checkout",
-         "echo ""$1 $2 $3"" > worktree-checkout-args.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-checkout", Fixture_Programs.Checkout,
+                  "worktree-checkout-args.txt");
       Ada.Directories.Set_Directory (Root);
       Version.Branch.Create_Branch ("worktree-topic");
       Version.Worktrees.Add (Path => Linked, Branch => "worktree-topic");
@@ -957,13 +872,8 @@ package body Version.Hooks.Tests is
       Version.Git_Fixtures.Run (Clone_Path, "git add a.txt");
       Version.Write.Save ("changed");
 
-      Write_Hook
-        (Clone_Path,
-         "pre-push",
-         "echo blocked > pre-push-blocked.txt"
-         & Character'Val (10)
-         & "exit 1"
-         & Character'Val (10));
+      Write_Hook (Clone_Path, "pre-push", Fixture_Programs.Block,
+                  "pre-push-blocked.txt" & ASCII.LF & "blocked");
 
       begin
          Version.Push.Push (Remote_Name => "origin", Branch_Name => "main");
@@ -973,8 +883,7 @@ package body Version.Hooks.Tests is
       end;
 
       Assert (Blocked, "pre-push failure must block push");
-      Version.Git_Fixtures.Run
-        (Source, "test ""$(git log --format=%s -1)"" = ""initial""");
+      Check_Subject (Source, "initial");
       Ada.Directories.Set_Directory (Old);
    exception
       when others =>
@@ -1008,13 +917,7 @@ package body Version.Hooks.Tests is
         (Join (Clone_Path, "a.txt"), "changed" & Character'Val (10));
       Version.Git_Fixtures.Run (Clone_Path, "git add a.txt");
       Version.Write.Save ("changed");
-      Write_Hook
-        (Clone_Path,
-         "pre-push",
-         "printf '%s\n%s\n' ""$1"" ""$2"" > pre-push-args.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Clone_Path, "pre-push", Fixture_Programs.Push);
 
       Version.Push.Push (Remote_Name => "origin", Branch_Name => "main");
       Assert
@@ -1110,20 +1013,10 @@ package body Version.Hooks.Tests is
       Version.Git_Fixtures.Run (Root, "git add main.txt");
       Version.Write.Save ("main");
 
-      Write_Hook
-        (Root,
-         "pre-merge-commit",
-         "env | grep '^GIT_' | sort > pre-merge-env.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
-      Write_Hook
-        (Root,
-         "post-merge",
-         "env | grep '^GIT_' | sort > post-merge-env.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "pre-merge-commit", Fixture_Programs.Merge,
+                  "pre-merge-env.txt");
+      Write_Hook (Root, "post-merge", Fixture_Programs.Merge,
+                  "post-merge-env.txt");
 
       Ada.Environment_Variables.Set
         ("GIT_OBJECT_DIRECTORY", Join (Root, "outside-objects"));
@@ -1193,26 +1086,15 @@ package body Version.Hooks.Tests is
          Version.Git_Fixtures.Run (Root, "git add main.txt");
          Version.Write.Save ("main change");
 
-         Write_Hook
-           (Root,
-            "commit-msg",
-            "echo replay edited > ""$1"""
-            & Character'Val (10)
-            & "exit 0"
-            & Character'Val (10));
-         Write_Hook
-           (Root,
-            "post-commit",
-            "echo replay post > replay-post-commit.txt"
-            & Character'Val (10)
-            & "exit 0"
-            & Character'Val (10));
+         Write_Hook (Root, "commit-msg", Fixture_Programs.Message,
+                     "replay edited");
+         Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                     "replay-post-commit.txt" & ASCII.LF & "replay post");
 
          Version.Cherry_Pick.Start (Feature_Commit);
       end;
 
-      Version.Git_Fixtures.Run
-        (Root, "test ""$(git log --format=%s -1)"" = ""replay edited""");
+      Check_Subject (Root, "replay edited");
       Assert
         (Ada.Directories.Exists (Join (Root, "replay-post-commit.txt")),
          "replay-created commit must run shared post-commit hook");
@@ -1239,13 +1121,8 @@ package body Version.Hooks.Tests is
         Ada.Strings.Unbounded.To_Unbounded_String
           (Version.Refs.Current_Commit_Id (Version.Repository.Open));
 
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo should-not-run > no-op-post-commit.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                  "no-op-post-commit.txt" & ASCII.LF & "should-not-run");
 
       Version.Write.Save ("no-op save");
       Assert
@@ -1282,16 +1159,11 @@ package body Version.Hooks.Tests is
       Version.Test_Support.Write_Text_File
         (Join (Root, "a.txt"), "changed" & Character'Val (10));
       Version.Git_Fixtures.Run (Root, "git add a.txt");
-      Write_Hook
-        (Root,
-         "post-commit",
-         "echo should-not-run > object-failure-post-commit.txt"
-         & Character'Val (10)
-         & "exit 0"
-         & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Mark,
+                  "object-failure-post-commit.txt" & ASCII.LF & "should-not-run");
 
-      Version.Git_Fixtures.Run
-        (Root, "mv .git/objects .git/objects.saved && touch .git/objects");
+      Ada.Directories.Rename (".git/objects", ".git/objects.saved");
+      Version.Test_Support.Write_Text_File (".git/objects", "");
       begin
          Version.Write.Save ("object write failure");
       exception
@@ -1302,8 +1174,7 @@ package body Version.Hooks.Tests is
          =>
             Failed := True;
       end;
-      Version.Git_Fixtures.Run
-        (Root, "rm -f .git/objects && mv .git/objects.saved .git/objects");
+      Restore_Objects (Root);
 
       Assert
         (Failed, "object storage failure must fail save before post-commit");
@@ -1319,9 +1190,7 @@ package body Version.Hooks.Tests is
    exception
       when others =>
          if Ada.Directories.Exists (Join (Root, ".git/objects.saved")) then
-            Version.Git_Fixtures.Run
-              (Root,
-               "rm -f .git/objects && mv .git/objects.saved .git/objects");
+            Restore_Objects (Root);
          end if;
          Ada.Directories.Set_Directory (Old);
          raise;
@@ -1338,11 +1207,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_POSIX;
       Version.Init.Init (Root);
-      Write_Hook
-        (Root,
-         "post-commit",
-         "sleep 1" & Character'Val (10)
-         & "echo done > nonblocking-ran.txt" & Character'Val (10));
+      Write_Hook (Root, "post-commit", Fixture_Programs.Delayed,
+                  "nonblocking-ran.txt" & ASCII.LF & "done");
 
       Ada.Directories.Set_Directory (Root);
       declare
@@ -1385,7 +1251,7 @@ package body Version.Hooks.Tests is
          "hook failure must be reported as a command failure");
    end Hook_Failure_Diagnostic_Is_Frozen;
 
-   procedure Windows_Cmd_Hook_Runs
+   procedure Windows_Exe_Hook_Runs
      (T : in out AUnit.Test_Cases.Test_Case'Class)
    is
       Root : constant String :=
@@ -1395,17 +1261,8 @@ package body Version.Hooks.Tests is
    begin
       Skip_Unless_Windows;
       Version.Init.Init (Root);
-      Version.Test_Support.Write_Text_File
-        (Join (Join (Join (Root, ".git"), "hooks"), "pre-commit.cmd"),
-         "@echo off"
-         & Character'Val (13)
-         & Character'Val (10)
-         & "echo ran > hook-cmd-ran.txt"
-         & Character'Val (13)
-         & Character'Val (10)
-         & "exit /b 0"
-         & Character'Val (13)
-         & Character'Val (10));
+      Write_Hook (Root, "pre-commit.exe", Fixture_Programs.Mark,
+                  "hook-exe-ran.txt" & ASCII.LF & "ran");
 
       Ada.Directories.Set_Directory (Root);
       declare
@@ -1413,19 +1270,19 @@ package body Version.Hooks.Tests is
            Version.Hooks.Run_Hook
              (Version.Repository.Open, "pre-commit", Args);
       begin
-         Assert (Result.Ran, "Windows .cmd hook must be discovered and run");
+         Assert (Result.Ran, "Windows .exe hook must be discovered and run");
          Assert
-           (Result.Exit_Code = 0, "Windows .cmd hook must exit successfully");
+           (Result.Exit_Code = 0, "Windows .exe hook must exit successfully");
       end;
       Assert
-        (Ada.Directories.Exists (Join (Root, "hook-cmd-ran.txt")),
-         "Windows .cmd hook marker missing");
+        (Ada.Directories.Exists (Join (Root, "hook-exe-ran.txt")),
+         "Windows .exe hook marker missing");
       Ada.Directories.Set_Directory (Old);
    exception
       when others =>
          Ada.Directories.Set_Directory (Old);
          raise;
-   end Windows_Cmd_Hook_Runs;
+   end Windows_Exe_Hook_Runs;
 
    overriding
    procedure Register_Tests (T : in out Test_Case) is
@@ -1550,8 +1407,8 @@ package body Version.Hooks.Tests is
          "Hooks: pre-push receives remote arguments");
       Register_Routine
         (T,
-         Windows_Cmd_Hook_Runs'Access,
-         "Hooks: Windows .cmd hook runs when hooks enabled");
+         Windows_Exe_Hook_Runs'Access,
+         "Hooks: Windows .exe hook runs when hooks enabled");
    end Register_Tests;
 
    overriding

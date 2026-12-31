@@ -17,15 +17,15 @@ show-ref --verify refs/stash
 branch
 branch -a
 name-rev HEAD
-name-rev $(git rev-parse topic)
-name-rev --refs='refs/heads/*' $(git rev-parse HEAD)
+name-rev @oid:topic
+name-rev --refs='refs/heads/*' @oid:HEAD
 describe
 describe --all
 describe --all HEAD
 describe --all topic
-pack-refs --all && git show-ref
-pack-refs --all && cat .git/packed-refs
+pack-refs --all :: - :: Git_Show_Ref
+pack-refs --all :: - :: Cat_Git_Packed_Refs
 symbolic-ref HEAD
-update-ref refs/custom/odd $(git rev-parse main) && git show-ref refs/custom/odd
-update-ref -d refs/custom/odd && git show-ref
+update-ref refs/custom/odd @oid:main :: - :: Git_Show_Ref_Refs_Custom_Odd
+update-ref -d refs/custom/odd :: - :: Git_Show_Ref
 cherry main topic

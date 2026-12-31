@@ -20,7 +20,7 @@ branch
 branch -v
 branch --list
 branch --contains HEAD
-branch --format=%(refname:short)
+branch --format='%(refname:short)'
 
 # --- worktree prune ----------------------------------------------------
 # `wt/gone` has an administrative directory pointing at a path that no
@@ -126,7 +126,7 @@ submodule deinit
 # foreach must visit only initialised submodules, announce each one, and
 # export the documented variables to the command it runs.
 submodule foreach pwd
-submodule foreach 'echo "$name|$sm_path|$displaypath|$sha1|$toplevel"'
+submodule foreach ../.git/report
 submodule foreach --recursive pwd
 submodule foreach -q pwd
 submodule foreach false

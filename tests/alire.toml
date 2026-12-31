@@ -10,7 +10,7 @@ website = ""
 tags = []
 
 
-executables = ["tests"]
+executables = ["tests", "test_fixture"]
 
 [[depends-on]]
 version = "*"
@@ -24,6 +24,12 @@ aunit = "^26.0.0"
 # Shared tooling helpers used by the test support (tooling only).
 [[depends-on]]
 project_tools = "~0.1.0"
+
+[[depends-on]]
+hostkit = "*"
+
+[[pins]]
+hostkit = { path = "../../hostkit" }
 
 [[pins]]
 version = { path='..' }

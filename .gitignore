@@ -9,3 +9,7 @@ CLAUDE.local.md
 # Stray GNAT artifacts (e.g. from a raw gprbuild that targets the crate root)
 *.ali
 *.o
+
+# Compiler, diagnostic and coverage output
+/tools/bin/
+/tools/obj/

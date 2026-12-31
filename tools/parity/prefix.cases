@@ -5,7 +5,7 @@ status --porcelain ../root.txt
 diff --name-only nested.txt
 ls-files nested.txt
 # Escaping the prefix with git's magic.
-status --porcelain :(top)root.txt
+status --porcelain ':(top)root.txt'
 status --porcelain :/root.txt
 # Implicit scope: these default to the current directory's subtree.
 ls-files
