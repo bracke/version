@@ -8,6 +8,7 @@ with Hostkit.Process;
 with Project_Tools.Files;
 with Project_Tools.Processes;
 with Version.Test_Support;
+with Environment_Runs;
 with Fixture_Programs;
 
 package body Integration_Scenarios is
@@ -73,7 +74,7 @@ package body Integration_Scenarios is
                raise Program_Error with "expected a fixture subdirectory";
             end if;
             if D.Exists (Str (Dir)) then
-               D.Delete_Tree (Str (Dir));
+               Version.Test_Support.Cleanup (Str (Dir));
             end if;
             D.Create_Directory (Str (Dir));
          end if;
@@ -92,8 +93,8 @@ package body Integration_Scenarios is
             Args.Append (Arg);
          end loop;
          F.Write_Raw_File (Scratch & "/in", Input);
-         Result := Hostkit.Process.Run_Captured
-           (P.Locate_Command ("env"), Args, Working_Directory => Str (Dir), Stdin_Path => Scratch & "/in",
+         Result := Environment_Runs.Run
+           (Args, Working_Directory => Str (Dir), Stdin_Path => Scratch & "/in",
             Stdout_Path => Scratch & "/out", Stderr_Path => Scratch & (if Merge then "/out" else "/err"),
             Timeout_Ms => 30_000);
          if not Result.Started or else Result.Timed_Out or else Result.Exit_Status in 126 | 127 then
@@ -307,7 +308,7 @@ package body Integration_Scenarios is
             begin
                Invoke ("index-pack --stdin --keep", Input => Pack);
                Assert (Keep = "", "empty keep file");
-               D.Delete_Tree (Path (".git/objects/pack"));
+               Version.Test_Support.Cleanup (Path (".git/objects/pack"));
                D.Create_Directory (Path (".git/objects/pack"));
                Invoke ("index-pack --stdin --keep=why", Input => Pack);
                Assert (Keep = "why", "keep reason");

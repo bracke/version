@@ -10,7 +10,6 @@ function Run (Base : String; Test : Scenario; Reference : Boolean) return String
    CLI : constant String := Start & "/bin/main";
    Tool : constant String :=
      (if Reference then Git elsif D.Exists (CLI & ".exe") then CLI & ".exe" else CLI);
-   Env : constant String := P.Locate_Command ("env");
    Date : Unbounded_String := +"2024-01-02T03:04:05+0100";
    Log, C1, C2, C3 : Unbounded_String;
    N : Natural := 0;
@@ -41,8 +40,8 @@ function Run (Base : String; Test : Scenario; Reference : Boolean) return String
          Values.Append (Arg);
       end loop;
       F.Write_Raw_File (Base & "/stdin", Input);
-      Status := Hostkit.Process.Run_Captured
-        (Env, Values, Stdin_Path => Base & "/stdin", Stdout_Path => Stdout,
+      Status := Environment_Runs.Run
+        (Values, Stdin_Path => Base & "/stdin", Stdout_Path => Stdout,
          Stderr_Path => (if Merge then Stdout else Base & "/stderr"), Timeout_Ms => 15_000);
       if not Status.Started or else Status.Timed_Out then
          raise Program_Error with "could not complete " & Program;
@@ -76,6 +75,13 @@ function Run (Base : String; Test : Scenario; Reference : Boolean) return String
 
    procedure Put (Path, Value : String; More : Boolean := False) is
    begin
+      --  Windows makes no new content in a hidden file, as git's own .git
+      --  file of a worktree is there.
+      if not More and then Hostkit.Fs.Uses_Dos_Filename_Rules (".")
+        and then D.Exists (Path) and then not Hostkit.Fs.Delete_File (Path)
+      then
+         raise Program_Error with "cannot replace " & Path;
+      end if;
       if More and then D.Exists (Path) then
          F.Write_Raw_File (Path, F.Read_Raw_File (Path) & Value);
       else
@@ -88,7 +94,7 @@ function Run (Base : String; Test : Scenario; Reference : Boolean) return String
    begin
       if D.Exists (Path) then
          if D.Kind (Path) = D.Directory then
-            D.Delete_Tree (Path);
+            Version.Test_Support.Cleanup (Path);
          else
             D.Delete_File (Path);
          end if;

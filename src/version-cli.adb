@@ -15189,7 +15189,7 @@ package body Version.CLI is
       end if;
 
       if All_Changes and then Update_Only then
-         Fatal ("options '-A' and '-u' cannot be used together");
+         Fatal ("options '-u/--update' and '-A/--all' cannot be used together");
          return;
       elsif Ignore_Missing and then not Dry_Run then
          Fatal ("the option '--ignore-missing' requires '--dry-run'");
@@ -19322,6 +19322,34 @@ package body Version.CLI is
                         Skipped : Natural := 0;
                         Done    : Version.Trailers.String_Vectors.Vector;
 
+                        --  Whether the paths leave the commit, as in a walk
+                        --  that ends at its parents (git since 2.56): -m
+                        --  shows what differs from any parent.
+                        function Changes_Paths
+                          (Id : Version.Objects.Hex_Object_Id) return Boolean
+                        is
+                           Limits : Version.History.Rev_List_Options :=
+                             (Paths        => Selection.Paths,
+                              First_Parent => Walk.First_Parent,
+                              Full_History => Walk.Full_History or else Separate_M,
+                              Sparse       => Walk.Sparse,
+                              others       => <>);
+                           One     : Version.History.Commit_Id_Vectors.Vector;
+                           Parents : Version.History.Commit_Id_Vectors.Vector;
+                        begin
+                           if Limits.Paths.Is_Empty then
+                              return True;
+                           end if;
+                           One.Append (Id);
+                           for P of Version.Objects.Commit_Parent_Ids
+                                      (Version.Objects.Read_Object (Repo, Id))
+                           loop
+                              Parents.Append (P);
+                           end loop;
+                           return not Version.History.Rev_List
+                             (Repo, One, Parents, Limits).Is_Empty;
+                        end Changes_Paths;
+
                         function Passes
                           (Id : Version.Objects.Hex_Object_Id) return Boolean
                         is
@@ -19397,6 +19425,16 @@ package body Version.CLI is
                                  Version.Pathspec.Append_Parse
                                    (Log_Paths, Spec, Repo_Prefix);
                               end if;
+                              declare
+                                 Path : constant String :=
+                                   Version.Pathspec.Resolve_Against_Prefix
+                                     (Repo_Prefix, Spec);
+                              begin
+                                 --  The root limits nothing.
+                                 if Path /= "" then
+                                    Selection.Paths.Append (Path);
+                                 end if;
+                              end;
                            elsif Ada.Strings.Fixed.Index (Spec, ":") > Spec'First
                              and then Names_Object
                                         (Spec (Spec'First
@@ -19488,7 +19526,9 @@ package body Version.CLI is
                                                 Seen := True;
                                              end if;
                                           end loop;
-                                          if not Seen and then Passes (Id) then
+                                          if not Seen and then Passes (Id)
+                                            and then Changes_Paths (Id)
+                                          then
                                              Done.Append (Hex);
                                              if Skipped < Walk.Skip then
                                                 Skipped := Skipped + 1;
@@ -26243,6 +26283,8 @@ package body Version.CLI is
                --  git's stash reports most failures with error()/fprintf and
                --  exit 1 rather than a die().
                Failed : Boolean := False;
+               --  An apply that left conflicts: the one failure of status 1.
+               Left_Conflicts : Boolean := False;
 
                procedure Die (Text : String) is
                begin
@@ -26408,6 +26450,7 @@ package body Version.CLI is
                            Stderr_Line ("Index was not unstashed.");
                         end if;
                         Failed := True;
+                        Left_Conflicts := True;
                      else
                         Clean := True;
                      end if;
@@ -26873,8 +26916,8 @@ package body Version.CLI is
                            end if;
                         exception
                            when E : Version.Branches.Branch_Error =>
-                              --  git runs `checkout -b` as a child: its die
-                              --  is reported, but stash itself exits 1.
+                              --  git runs `checkout -b` as a child, and
+                              --  reports its die.
                               Stderr_Line
                                 ("fatal: " & Ada.Exceptions.Exception_Message (E));
                               Failed := True;
@@ -27195,12 +27238,16 @@ package body Version.CLI is
                   goto Stash_Report;
                end if;
 
+               --  git exits 1 over conflicts alone; whatever it refuses is
+               --  128 (since 2.56; before, 1 unless it died).
                <<Stash_Report>>
                if Length (Fatal) > 0 then
                   Stderr_Line ("fatal: " & To_String (Fatal));
                   Ada.Command_Line.Set_Exit_Status (Fatal_Exit);
-               elsif Failed then
+               elsif Left_Conflicts then
                   Set_Command_Failure;
+               elsif Failed then
+                  Ada.Command_Line.Set_Exit_Status (Fatal_Exit);
                end if;
             exception
                when E : Version.Stash.Stash_Error =>
@@ -27208,7 +27255,7 @@ package body Version.CLI is
                   Ada.Command_Line.Set_Exit_Status (Fatal_Exit);
                when E : Version.Stash.Stash_Failure =>
                   Stderr_Line (Ada.Exceptions.Exception_Message (E));
-                  Set_Command_Failure;
+                  Ada.Command_Line.Set_Exit_Status (Fatal_Exit);
             end;
 
          elsif Command = "sparse" or else Command = "sparse-checkout" then
@@ -34909,11 +34956,15 @@ package body Version.CLI is
                               Max_Digits := Decimal_Width (Longest_Dst);
                               Max_Score_Digits := Decimal_Width (Largest_Score);
                               --  git widens the id by one for the marks
-                              --  column, whether or not a mark is shown.
+                              --  column, where any line shows a mark (since
+                              --  2.56; before, always).
                               Hex_Width :=
                                 (if Abbrev < 0 then Auto_Abbrev
                                  else Natural'Max (Abbrev, 4));
-                              if Hex_Width < 40 then
+                              if Hex_Width < 40
+                                and then (for some E of Result.Entries =>
+                                            Marks (E) /= "")
+                              then
                                  Hex_Width := Hex_Width + 1;
                               end if;
                               if Length (Repeated_Color) = 0 and then Out_Color_Line

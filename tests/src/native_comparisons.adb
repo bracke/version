@@ -1,5 +1,6 @@
 with GNAT.SHA1;
 with Hostkit.Process;
+with Environment_Runs;
 with Fixture_Programs;
 with GNAT.OS_Lib;
 with Ada.Directories;
@@ -26,7 +27,6 @@ package body Native_Comparisons is
       CLI : constant String := Start & "/bin/main";
       Tool : constant String :=
         (if Reference then Git elsif D.Exists (CLI & ".exe") then CLI & ".exe" else CLI);
-      Env : constant String := P.Locate_Command ("env");
       Stamp : Natural := 1_000_000_000;
       Transcript : Unbounded_String;
 
@@ -55,8 +55,8 @@ package body Native_Comparisons is
             Values.Append (Arg);
          end loop;
          F.Write_Raw_File (Base & "/stdin", Input);
-         Outcome := Hostkit.Process.Run_Captured
-           (Env, Values, Stdin_Path => Base & "/stdin", Stdout_Path => Stdout,
+         Outcome := Environment_Runs.Run
+           (Values, Stdin_Path => Base & "/stdin", Stdout_Path => Stdout,
             Stderr_Path => (if Merge_Error then Stdout else Base & "/stderr"), Timeout_Ms => 15_000);
          if not Outcome.Started or else Outcome.Timed_Out then
             raise Program_Error with "could not complete " & Program & " "

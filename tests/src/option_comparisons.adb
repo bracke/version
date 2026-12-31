@@ -1,11 +1,14 @@
 with Ada.Directories;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
+with Environment_Runs;
 with Fixture_Programs;
 with GNAT.OS_Lib;
+with Hostkit.Fs;
 with Hostkit.Process;
 with Project_Tools.Files;
 with Project_Tools.Processes;
+with Version.Test_Support;
 
 package body Option_Comparisons is
    package D renames Ada.Directories;

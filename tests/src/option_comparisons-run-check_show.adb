@@ -129,6 +129,10 @@ begin
    Check ("path oneline", [+"show", +"--oneline", +"k"]);
    Check ("HEAD path", [+"show", +"--stat", +"HEAD", +"k"]);
    Check ("option after path", [+"show", +"HEAD", +"k", +"--stat"]);
+   Check ("HEAD -- path", [+"show", +"--oneline", +"HEAD", +"--", +"k"]);
+   Check ("commits -- path", [+"show", +"--oneline", +"-s", +"HEAD~3", +"HEAD~4", +"HEAD~1", +"--", +"k"]);
+   Check ("-m -- path", [+"show", +"--oneline", +"-m", +"HEAD~3", +"--", +"k"]);
+   Check ("--first-parent -- path", [+"show", +"--oneline", +"--first-parent", +"HEAD~3", +"--", +"k"]);
    Check ("range", [+"show", +"HEAD~2..HEAD", +"--oneline", +"-s"]);
    Check ("sym range", [+"show", +"HEAD~3...other", +"--oneline", +"-s"]);
    Check ("^!", [+"show", +"HEAD~3^!", +"--oneline", +"-s"]);

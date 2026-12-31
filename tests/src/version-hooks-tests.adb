@@ -82,7 +82,7 @@ package body Version.Hooks.Tests is
    procedure Write_Hook
      (Root, Name : String; Job : Fixture_Programs.Action; Data : String := "") is
    begin
-      Fixture_Programs.Install (Join (Join (Join (Root, ".git"), "hooks"), Name), Job, Data);
+      Fixture_Programs.Install (Join (Join (Join (Root, ".git"), "hooks"), Name), Job, Data, For_Git => False);
    end Write_Hook;
 
    procedure Init_Staged_File (Root : String; Text : String := "content") is
@@ -682,7 +682,7 @@ package body Version.Hooks.Tests is
       Skip_Unless_POSIX;
       Version.Init.Init (Root);
       Fixture_Programs.Install (Join (Root, "outside-hook"), Fixture_Programs.Mark,
-                                "symlink-hook-ran.txt" & ASCII.LF & "escaped");
+                                "symlink-hook-ran.txt" & ASCII.LF & "escaped", For_Git => False);
       P.Run ("hook fixture", Root, P.Locate_Command ("ln"),
              P.Arguments ([A ("-s"), A ("../../outside-hook"), A (".git/hooks/pre-commit")]), Quiet => True);
       Ada.Directories.Set_Directory (Root);

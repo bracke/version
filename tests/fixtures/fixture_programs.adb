@@ -44,18 +44,23 @@ package body Fixture_Programs is
 
    --  Keep each copy self-contained when the test moves a workspace.
    --  Append a fixed action number and inert data after the executable.
-   procedure Install (Path : String; Job : Action; Data : String := "") is
+   procedure Install (Path : String; Job : Action; Data : String := ""; For_Git : Boolean := True) is
       Source : constant String := Tool;
+      Suffix : constant String := ".exe";
+      Is_Exe : constant Boolean := Ada.Strings.Fixed.Tail (Source, Suffix'Length) = Suffix;
+      Target : constant String :=
+        (if For_Git and then Is_Exe and then Ada.Strings.Fixed.Tail (Path, Suffix'Length) /= Suffix
+         then Path & Suffix else Path);
       File : Files.File_Type;
    begin
-      D.Copy_File (Source, Path);
-      Files.Open (File, Files.Append_File, Path);
+      D.Copy_File (Source, Target);
+      Files.Open (File, Files.Append_File, Target);
       String'Write (Files.Stream (File), Data);
       Integer'Write (Files.Stream (File), Data'Length);
       Action'Write (Files.Stream (File), Job);
       String'Write (Files.Stream (File), "VFX1");
       Files.Close (File);
-      OS.Set_Executable (Path);
+      OS.Set_Executable (Target);
    end Install;
 
    procedure Write (Path, Value : String) is

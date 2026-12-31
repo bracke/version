@@ -4768,7 +4768,7 @@ package body Version.CLI.Tests is
       --  git's `stash show` takes at most one revision: a bare path is a
       --  second one. The paths belong after "--", which reaches the diff.
       Run_CLI_Capture (Root, "stash show --name-status stash@{0} a.txt", Output, Status);
-      Assert (Status = 1, "stash show with a stray path must fail");
+      Assert (Status = 128, "stash show with a stray path must fail");
       Assert_Contains
         (Ada.Strings.Unbounded.To_String (Output),
          "Too many revisions specified: 'stash@{0}' 'a.txt'",
@@ -4853,7 +4853,7 @@ package body Version.CLI.Tests is
 
       --  git's `stash apply` takes a stash, never a pathspec.
       Run_CLI_Capture (Root, "stash apply a.txt", Output, Status);
-      Assert (Status = 1, "stash apply with a path must fail");
+      Assert (Status = 128, "stash apply with a path must fail");
       Assert_Contains
         (Ada.Strings.Unbounded.To_String (Output),
          "error: a.txt is not a valid reference",
@@ -4891,7 +4891,7 @@ package body Version.CLI.Tests is
       end;
 
       Run_CLI_Capture (Root, "stash pop stash@{0} a.txt", Output, Status);
-      Assert (Status = 1, "stash pop with a path must fail");
+      Assert (Status = 128, "stash pop with a path must fail");
       Assert_Contains
         (Ada.Strings.Unbounded.To_String (Output),
          "Too many revisions specified: 'stash@{0}' 'a.txt'",
@@ -4929,7 +4929,7 @@ package body Version.CLI.Tests is
       end;
 
       Run_CLI_Capture (Root, "stash apply missing.txt", Output, Status);
-      Assert (Status = 1, "stash apply with an unknown revision must fail");
+      Assert (Status = 128, "stash apply with an unknown revision must fail");
       Assert_Contains
         (Ada.Strings.Unbounded.To_String (Output),
          "error: missing.txt is not a valid reference",
@@ -4965,7 +4965,7 @@ package body Version.CLI.Tests is
       end;
 
       Run_CLI_Capture (Root, "stash pop missing.txt", Output, Status);
-      Assert (Status = 1, "stash pop with an unknown revision must fail");
+      Assert (Status = 128, "stash pop with an unknown revision must fail");
       Assert_Contains
         (Ada.Strings.Unbounded.To_String (Output),
          "error: missing.txt is not a valid reference",
@@ -5045,24 +5045,24 @@ package body Version.CLI.Tests is
       Check_Failure
         ("stash push -p -u",
          "Can't use --patch and --include-untracked or --all at the same time",
-         "stash push conflicting include options", 1);
+         "stash push conflicting include options", 128);
       Check_Failure
         ("stash store", """git stash store"" requires one <commit> argument",
-         "stash store missing commit", 1);
+         "stash store missing commit", 128);
       Check_Failure
         ("stash clear extra",
          "error: git stash clear with arguments is unimplemented",
-         "stash clear extra argument", 1);
+         "stash clear extra argument", 128);
       Check_Failure
         ("stash drop stash@{0} extra",
          "Too many revisions specified: 'stash@{0}' 'extra'",
-         "stash drop too many revisions", 1);
+         "stash drop too many revisions", 128);
       Check_Failure
         ("stash branch topic stash@{0} extra",
          "Too many revisions specified: 'stash@{0}' 'extra'",
-         "stash branch too many revisions", 1);
+         "stash branch too many revisions", 128);
       Check_Failure
-        ("stash branch", "No branch name specified", "stash branch missing name", 1);
+        ("stash branch", "No branch name specified", "stash branch missing name", 128);
 
       Ada.Directories.Set_Directory (Old_Dir);
    exception

@@ -1,5 +1,6 @@
 with Ada.Directories;
 
+with Hostkit.Fs;
 with Version.Platform;
 with Project_Tools.Files;
 with Project_Tools.Test_Fixtures;
@@ -9,6 +10,7 @@ with Version.Files;
 --  Version.Test_Support API the test suites already use. The fixture logic
 --  lives once in Project_Tools.Test_Fixtures / Project_Tools.Files.
 package body Version.Test_Support is
+   use type Hostkit.Fs.Delete_Tree_Outcome;
 
    --  Match Git's path separators in captured output.
    function Fresh_Temp_Dir (Name : String) return String is
@@ -29,7 +31,11 @@ package body Version.Test_Support is
 
    procedure Cleanup (Path : String) is
    begin
-      Project_Tools.Test_Fixtures.Cleanup (Path);
+      --  Windows deletes no read-only file, as git makes its objects, unless
+      --  told to: Hostkit's removal does. What is left Project_Tools reports.
+      if Hostkit.Fs.Delete_Tree_No_Follow (Path) /= Hostkit.Fs.Tree_Deleted then
+         Project_Tools.Test_Fixtures.Cleanup (Path);
+      end if;
    end Cleanup;
 
    procedure Make_Directory (Path : String) is
