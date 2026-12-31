@@ -41,6 +41,12 @@ jobs:
             git -C "$dir" checkout -q FETCH_HEAD
             echo "aligned $name to $branch"
           done
+      - name: Check out what the aligned siblings pin beside that
+        # A sibling's branch may pin crates its default branch does not know
+        # (versionlib's pins difflib), and those were not cloned above.
+        uses: bracke/project_tools/.github/actions/checkout-ada-siblings@main
+        with:
+          root: version
       - name: Set up Alire
         uses: alire-project/setup-alire@v6
         with:
@@ -107,6 +113,12 @@ jobs:
             git -C "$dir" checkout -q FETCH_HEAD
             echo "aligned $name to $branch"
           done
+      - name: Check out what the aligned siblings pin beside that
+        # A sibling's branch may pin crates its default branch does not know
+        # (versionlib's pins difflib), and those were not cloned above.
+        uses: bracke/project_tools/.github/actions/checkout-ada-siblings@main
+        with:
+          root: version
       - name: Set up Alire
         uses: alire-project/setup-alire@v6
         with:
@@ -182,6 +194,12 @@ jobs:
             git -C "$dir" checkout -q FETCH_HEAD
             echo "aligned $name to $branch"
           done
+      - name: Check out what the aligned siblings pin beside that
+        # A sibling's branch may pin crates its default branch does not know
+        # (versionlib's pins difflib), and those were not cloned above.
+        uses: bracke/project_tools/.github/actions/checkout-ada-siblings@main
+        with:
+          root: version
       - name: Set up Alire
         uses: alire-project/setup-alire@v6
         with:
